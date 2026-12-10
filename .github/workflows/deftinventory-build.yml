@@ -1,0 +1,36 @@
+name: DeftInventory Optimizer build
+
+on:
+  push:
+    paths:
+      - 'DeftInventoryOptimizer/**'
+      - '.github/workflows/deftinventory-build.yml'
+  pull_request:
+    paths:
+      - 'DeftInventoryOptimizer/**'
+      - '.github/workflows/deftinventory-build.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: DeftInventoryOptimizer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '6.9.4'
+      - name: Build Forge mod
+        run: gradle --no-daemon clean build
+      - name: Upload JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: DeftInventory-Optimizer-1.0.0
+          path: DeftInventoryOptimizer/build/libs/DeftInventory-Optimizer-1.0.0.jar
+          if-no-files-found: error

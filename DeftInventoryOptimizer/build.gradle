@@ -1,0 +1,62 @@
+buildscript {
+    repositories {
+        maven { url = 'https://maven.minecraftforge.net' }
+        maven { url = 'https://repo.spongepowered.org/maven' }
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'net.minecraftforge.gradle:ForgeGradle:4.1.+'
+        classpath 'org.spongepowered:mixingradle:0.7-SNAPSHOT'
+    }
+}
+apply plugin: 'net.minecraftforge.gradle'
+apply plugin: 'org.spongepowered.mixin'
+apply plugin: 'eclipse'
+apply plugin: 'maven-publish'
+version = '1.0.0'
+group = 'com.fyre.deftinventory'
+archivesBaseName = 'DeftInventory-Optimizer'
+sourceCompatibility = targetCompatibility = '1.8'
+minecraft {
+    mappings channel: 'snapshot', version: '20210309-1.16.5'
+    runs {
+        client {
+            workingDirectory project.file('run')
+            property 'forge.logging.markers', 'REGISTRIES'
+            property 'forge.logging.console.level', 'debug'
+            mods { deftinventory { source sourceSets.main } }
+        }
+        server {
+            workingDirectory project.file('run')
+            property 'forge.logging.console.level', 'debug'
+            mods { deftinventory { source sourceSets.main } }
+        }
+    }
+}
+repositories {
+    maven { url = 'https://repo.spongepowered.org/maven' }
+    mavenCentral()
+}
+dependencies {
+    minecraft 'net.minecraftforge:forge:1.16.5-36.2.42'
+    implementation('org.spongepowered:mixin:0.8.5') { transitive = false }
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+}
+mixin {
+    add sourceSets.main, 'mixins.deftinventory.refmap.json'
+    config 'mixins.deftinventory.json'
+}
+jar {
+    manifest {
+        attributes([
+            'Specification-Title': 'DeftInventory Optimizer',
+            'Specification-Vendor': 'FyreDeft',
+            'Specification-Version': '1',
+            'Implementation-Title': project.name,
+            'Implementation-Version': project.version,
+            'Implementation-Vendor': 'FyreDeft',
+            'MixinConfigs': 'mixins.deftinventory.json'
+        ])
+    }
+}
+jar.finalizedBy('reobfJar')

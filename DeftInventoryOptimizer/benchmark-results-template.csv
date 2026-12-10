@@ -1,0 +1,1 @@
+variant,inventory_type,distinct_items,run,median_fps,median_frame_ms,p1_frame_ms,render_thread_ms_per_frame,gc_count,gc_time_ms,cache_hits,cache_misses,cache_skipped,cache_entries_peak,notes

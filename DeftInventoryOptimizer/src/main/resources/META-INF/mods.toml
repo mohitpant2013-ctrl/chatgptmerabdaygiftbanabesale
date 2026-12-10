@@ -1,0 +1,23 @@
+modLoader="javafml"
+loaderVersion="[36,)"
+license="MIT"
+issueTrackerURL="https://github.com/mohitpant2013-ctrl/chatgptmerabdaygiftbanabesale/issues"
+[[mods]]
+modId="deftinventory"
+version="1.0.0"
+displayName="DeftInventory Optimizer"
+authors="FyreDeft"
+description='''Conservative, frame-scoped item model result reuse for Minecraft 1.16.5 Forge.
+Preserves vanilla item rendering and falls back to vanilla for tagged and custom-renderer models.'''
+[[dependencies.deftinventory]]
+modId="forge"
+mandatory=true
+versionRange="[36.2.42,36.3)"
+ordering="NONE"
+side="CLIENT"
+[[dependencies.deftinventory]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.16.5,1.16.6)"
+ordering="NONE"
+side="CLIENT"
