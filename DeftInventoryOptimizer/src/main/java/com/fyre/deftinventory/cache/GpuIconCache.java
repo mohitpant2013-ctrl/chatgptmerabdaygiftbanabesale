@@ -33,6 +33,10 @@ public final class GpuIconCache {
             };
     private static final Map<Key, Entry> ENTRIES =
             new LinkedHashMap<Key, Entry>(128, 0.75F, true);
+    // Eligibility is stable for an item/damage/GUI scale until resource reload.
+    // This avoids resolving the baked model on every hotbar frame.
+    private static final Map<Key, Boolean> ELIGIBILITY =
+            new LinkedHashMap<Key, Boolean>(128, 0.75F, true);
     private static boolean disabledAfterError;
 
     private GpuIconCache() { }
@@ -42,12 +46,14 @@ public final class GpuIconCache {
      * vanilla draw and captured it. False leaves rendering entirely to vanilla.
      */
     public static boolean renderOrCapture(ItemRenderer renderer, ItemStack stack, int x, int y) {
-        if (CAPTURING.get() || !isEligible(stack)) {
+        if (CAPTURING.get() || stack == null || stack.isEmpty()
+                || stack.hasTag() || stack.isEnchanted()
+                || disabledAfterError || !DeftInventoryConfig.ENABLE_GPU_ICON_CACHE.get()) {
             return false;
         }
 
         Key key = createKey(stack);
-        if (key == null) {
+        if (key == null || !isEligible(stack, key)) {
             return false;
         }
 
@@ -65,6 +71,7 @@ public final class GpuIconCache {
             GL11.glDeleteTextures(entry.textureId);
         }
         ENTRIES.clear();
+        ELIGIBILITY.clear();
         disabledAfterError = false;
     }
 
@@ -209,19 +216,30 @@ public final class GpuIconCache {
         return textureId;
     }
 
-    private static boolean isEligible(ItemStack stack) {
-        if (disabledAfterError || !DeftInventoryConfig.ENABLE_GPU_ICON_CACHE.get()
-                || stack == null || stack.isEmpty() || stack.hasTag() || stack.isEnchanted()) {
+    private static boolean isEligible(ItemStack stack, Key key) {
+        Boolean known = ELIGIBILITY.get(key);
+        if (known != null) {
+            return known.booleanValue();
+        }
+
+        boolean eligible = false;
+        try {
+            IBakedModel model = Minecraft.getInstance().getItemRenderer().getModel(stack, null, null);
+            eligible = model != null && !model.isCustomRenderer()
+                    && model.getOverrides() != null && model.getOverrides().isEmpty();
+        } catch (Throwable ignored) {
+            // A failed lookup stays on vanilla rendering; do not cache the failure.
             return false;
         }
 
-        try {
-            IBakedModel model = Minecraft.getInstance().getItemRenderer().getModel(stack, null, null);
-            return model != null && !model.isCustomRenderer()
-                    && model.getOverrides() != null && model.getOverrides().isEmpty();
-        } catch (Throwable ignored) {
-            return false;
+        ELIGIBILITY.put(key, Boolean.valueOf(eligible));
+        while (ELIGIBILITY.size() > HARD_LIMIT) {
+            Iterator<Key> iterator = ELIGIBILITY.keySet().iterator();
+            if (!iterator.hasNext()) break;
+            iterator.next();
+            iterator.remove();
         }
+        return eligible;
     }
 
     private static Key createKey(ItemStack stack) {
@@ -291,6 +309,7 @@ public final class GpuIconCache {
                 // Context may already be unavailable during shutdown/reload.
             }
             ENTRIES.clear();
+            ELIGIBILITY.clear();
         }
     }
 
