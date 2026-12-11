@@ -31,6 +31,6 @@ jobs:
       - name: Upload JAR
         uses: actions/upload-artifact@v4
         with:
-          name: DeftInventory-Optimizer-1.0.0
-          path: DeftInventoryOptimizer/build/libs/DeftInventory-Optimizer-1.0.0.jar
+          name: DeftInventory-Optimizer-1.1.0
+          path: DeftInventoryOptimizer/build/libs/DeftInventory-Optimizer-1.1.0.jar
           if-no-files-found: error
