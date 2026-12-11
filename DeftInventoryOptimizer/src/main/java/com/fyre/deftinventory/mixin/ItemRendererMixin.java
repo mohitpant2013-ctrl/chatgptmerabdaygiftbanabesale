@@ -16,29 +16,25 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(ItemRenderer.class)
 public abstract class ItemRendererMixin {
-    @Inject(method = "func_184393_a", remap = false,
-            at = @At("HEAD"), cancellable = true, require = 0)
+    @Inject(method = "getModel", at = @At("HEAD"), cancellable = true, require = 0)
     private void deftinventory$lookupFrameModel(ItemStack stack, World world, LivingEntity entity,
                                                  CallbackInfoReturnable<IBakedModel> cir) {
         IBakedModel cached = FrameModelCache.find(stack, world, entity);
         if (cached != null) cir.setReturnValue(cached);
     }
 
-    @Inject(method = "func_184393_a", remap = false,
-            at = @At("RETURN"), require = 0)
+    @Inject(method = "getModel", at = @At("RETURN"), require = 0)
     private void deftinventory$storeFrameModel(ItemStack stack, World world, LivingEntity entity,
                                                 CallbackInfoReturnable<IBakedModel> cir) {
         FrameModelCache.store(stack, world, entity, cir.getReturnValue());
     }
 
-    @Inject(method = "func_175042_a", remap = false,
-            at = @At("HEAD"), cancellable = true, require = 0)
+    @Inject(method = "renderGuiItem", at = @At("HEAD"), cancellable = true, require = 0)
     private void deftinventory$drawCachedGuiIcon(ItemStack stack, int x, int y, CallbackInfo ci) {
         if (GpuIconCache.renderOrCapture((ItemRenderer) (Object) this, stack, x, y)) {
             ci.cancel();
         }
     }
-
 
     @Inject(method = "onResourceManagerReload(Lnet/minecraft/resources/IResourceManager;)V",
             at = @At("HEAD"), require = 0)
