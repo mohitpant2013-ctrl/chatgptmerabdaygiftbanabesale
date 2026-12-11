@@ -7,7 +7,7 @@ import net.minecraft.client.renderer.model.IBakedModel;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.math.MathHelper;
-import com.mojang.blaze3d.platform.Window;
+import net.minecraft.client.MainWindow;
 import org.lwjgl.opengl.GL11;
 
 import java.util.Iterator;
@@ -87,7 +87,7 @@ public final class GpuIconCache {
         }
 
         Minecraft minecraft = Minecraft.getInstance();
-        Window window = minecraft.getWindow();
+        MainMainWindow window = minecraft.getWindow();
         int framebufferWidth = window.getWidth();
         int framebufferHeight = window.getHeight();
         if (framebufferWidth <= 0 || framebufferHeight <= 0
