@@ -18,7 +18,8 @@ group = 'com.fyre.deftinventory'
 archivesBaseName = 'DeftInventory-Optimizer'
 sourceCompatibility = targetCompatibility = '1.8'
 minecraft {
-    mappings channel: 'snapshot', version: '20210309-1.16.5'
+    // Source uses Mojang's official 1.16.5 names; keep compile and Mixin AP mappings aligned.
+    mappings channel: 'official', version: '1.16.5'
     runs {
         client {
             workingDirectory project.file('run')
