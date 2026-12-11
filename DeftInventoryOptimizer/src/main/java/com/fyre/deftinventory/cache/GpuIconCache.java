@@ -239,7 +239,12 @@ public final class GpuIconCache {
     private static boolean drawAtlasIcon(Entry e, int x, int y) {
         if (atlasTexture == 0) return false; boolean pushed = false;
         try {
-            GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS); pushed = true;
+            // Cached-icon draws touch only these state groups. Avoid saving the
+            // full compatibility pipeline (lighting, fog, viewport, polygon, etc.)
+            // on every hotbar/inventory icon.
+            GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT
+                    | GL11.GL_DEPTH_BUFFER_BIT | GL11.GL_TEXTURE_BIT | GL11.GL_CURRENT_BIT);
+            pushed = true;
             GL11.glEnable(GL11.GL_TEXTURE_2D); GL11.glDisable(GL11.GL_DEPTH_TEST); GL11.glDepthMask(false);
             GL11.glDisable(GL11.GL_LIGHTING); GL11.glDisable(GL11.GL_ALPHA_TEST); GL11.glEnable(GL11.GL_BLEND);
             GL14.glBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
