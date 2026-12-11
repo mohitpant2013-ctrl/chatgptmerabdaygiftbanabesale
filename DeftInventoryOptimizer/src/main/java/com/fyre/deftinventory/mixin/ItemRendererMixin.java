@@ -34,16 +34,11 @@ public abstract class ItemRendererMixin {
     @Inject(method = "renderGuiItem(Lnet/minecraft/item/ItemStack;II)V",
             at = @At("HEAD"), cancellable = true, require = 0)
     private void deftinventory$drawCachedGuiIcon(ItemStack stack, int x, int y, CallbackInfo ci) {
-        if (GpuIconCache.renderIfCached(stack, x, y)) {
+        if (GpuIconCache.renderOrCapture((ItemRenderer) (Object) this, stack, x, y)) {
             ci.cancel();
         }
     }
 
-    @Inject(method = "renderGuiItem(Lnet/minecraft/item/ItemStack;II)V",
-            at = @At("RETURN"), require = 0)
-    private void deftinventory$captureGuiIcon(ItemStack stack, int x, int y, CallbackInfo ci) {
-        GpuIconCache.captureAfterVanillaRender(stack, x, y);
-    }
 
     @Inject(method = "onResourceManagerReload(Lnet/minecraft/resources/IResourceManager;)V",
             at = @At("HEAD"), require = 0)
