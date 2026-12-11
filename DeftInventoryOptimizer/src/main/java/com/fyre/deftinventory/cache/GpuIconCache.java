@@ -267,7 +267,7 @@ public final class GpuIconCache {
         try {
             IBakedModel model = Minecraft.getInstance().getItemRenderer().getModel(stack, null, null);
             eligible = model != null && !model.isCustomRenderer()
-                    && model.getOverrides() != null && model.getOverrides().isEmpty();
+                    && model.getOverrides() != null && model.getOverrides().getOverrides().isEmpty();
         } catch (Throwable ignored) {
             // A failed lookup stays on vanilla rendering; do not cache the failure.
             return false;
