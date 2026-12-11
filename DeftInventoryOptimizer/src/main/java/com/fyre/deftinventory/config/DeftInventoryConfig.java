@@ -12,10 +12,10 @@ public final class DeftInventoryConfig {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
         builder.push("rendering");
         ENABLE_FRAME_MODEL_CACHE = builder
-                .comment("Reuse resolved baked models for repeated requests involving the same ItemStack object during one render frame. Tagged stacks always use vanilla resolution.")
+                .comment("Cache baked item models across frames only when the model has no override predicates. NBT-bearing, dynamic, and custom-renderer items always use vanilla resolution.")
                 .define("enableFrameModelCache", true);
         MAX_RETAINED_ENTRIES = builder
-                .comment("Hard upper bound on retained stack identities. Entries are valid for one frame only and are evicted through a bounded ring.")
+                .comment("Hard upper bound on retained ItemStack identities in the static-model cache. Entries are invalidated after model reloads.")
                 .defineInRange("maxRetainedEntries", 256, 16, 1024);
         LOG_CACHE_STATS = builder
                 .comment("Log aggregate cache counters approximately every 10 seconds. Disable for minimum logging overhead.")
