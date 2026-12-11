@@ -115,7 +115,9 @@ public final class GpuIconCache {
             }
 
             // Restore the slot/background before returning to the GUI.
-            drawTexture(backgroundTexture, x, y, false);
+            if (!drawTexture(backgroundTexture, x, y, false)) {
+                throw new IllegalStateException("Could not restore GUI pixels after icon capture");
+            }
             regionCleared = false;
 
             GL11.glPopAttrib();
