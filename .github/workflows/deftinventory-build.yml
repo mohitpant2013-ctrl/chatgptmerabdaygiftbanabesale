@@ -26,8 +26,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '6.9.4'
+      - name: Clear stale ForgeGradle generated mappings
+        run: rm -rf ~/.gradle/caches/forge_gradle
       - name: Build Forge mod
-        run: gradle --no-daemon clean build
+        run: gradle --no-daemon --refresh-dependencies clean build
       - name: Upload JAR
         uses: actions/upload-artifact@v4
         with:
