@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(ItemRenderer.class)
 public abstract class ItemRendererMixin {
-    @Inject(method = "getModel(Lnet/minecraft/item/ItemStack;Lnet/minecraft/world/World;Lnet/minecraft/entity/LivingEntity;)Lnet/minecraft/client/renderer/model/IBakedModel;",
+    @Inject(method = "func_184393_a", remap = false,
             at = @At("HEAD"), cancellable = true, require = 0)
     private void deftinventory$lookupFrameModel(ItemStack stack, World world, LivingEntity entity,
                                                  CallbackInfoReturnable<IBakedModel> cir) {
@@ -24,14 +24,14 @@ public abstract class ItemRendererMixin {
         if (cached != null) cir.setReturnValue(cached);
     }
 
-    @Inject(method = "getModel(Lnet/minecraft/item/ItemStack;Lnet/minecraft/world/World;Lnet/minecraft/entity/LivingEntity;)Lnet/minecraft/client/renderer/model/IBakedModel;",
+    @Inject(method = "func_184393_a", remap = false,
             at = @At("RETURN"), require = 0)
     private void deftinventory$storeFrameModel(ItemStack stack, World world, LivingEntity entity,
                                                 CallbackInfoReturnable<IBakedModel> cir) {
         FrameModelCache.store(stack, world, entity, cir.getReturnValue());
     }
 
-    @Inject(method = "renderGuiItem(Lnet/minecraft/item/ItemStack;II)V",
+    @Inject(method = "func_175042_a", remap = false,
             at = @At("HEAD"), cancellable = true, require = 0)
     private void deftinventory$drawCachedGuiIcon(ItemStack stack, int x, int y, CallbackInfo ci) {
         if (GpuIconCache.renderOrCapture((ItemRenderer) (Object) this, stack, x, y)) {
