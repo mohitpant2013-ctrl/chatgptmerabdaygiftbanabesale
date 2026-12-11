@@ -2,40 +2,47 @@ package com.fyre.deftinventory.cache;
 
 import com.fyre.deftinventory.DeftInventoryOptimizer;
 import com.fyre.deftinventory.config.DeftInventoryConfig;
+import net.minecraft.client.MainWindow;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.ItemRenderer;
 import net.minecraft.client.renderer.model.IBakedModel;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.math.MathHelper;
-import net.minecraft.client.MainWindow;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL14;
 
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Small GPU-resident cache for static 16x16 GUI item icons.
+ * Bounded OpenGL 2.1 texture cache for static GUI item icons.
  *
- * The first draw is vanilla. At the end of that draw, the already-rendered icon
- * is copied from the active framebuffer into a GL 1.1 texture. Later hotbar and
- * inventory draws use one textured quad instead of resolving/drawing the model.
- *
- * This deliberately excludes NBT, enchant glint, override models and custom
- * renderers. Count and durability overlays are rendered by vanilla separately.
- * All methods are called from ItemRenderer on the client render thread.
+ * On a cache miss, the vanilla icon is rendered once over a temporarily
+ * transparent scissored region. The original pixels behind the icon are
+ * restored immediately after the icon texture is copied. This prevents the
+ * slot background from becoming part of the cached texture.
  */
 public final class GpuIconCache {
     private static final int ICON_SIZE = 16;
     private static final int HARD_LIMIT = 256;
+    private static final ThreadLocal<Boolean> CAPTURING =
+            new ThreadLocal<Boolean>() {
+                @Override protected Boolean initialValue() { return Boolean.FALSE; }
+            };
     private static final Map<Key, Entry> ENTRIES =
             new LinkedHashMap<Key, Entry>(128, 0.75F, true);
     private static boolean disabledAfterError;
 
     private GpuIconCache() { }
 
-    public static boolean renderIfCached(ItemStack stack, int x, int y) {
-        if (!isEligible(stack)) {
+    /**
+     * Returns true when this method drew a cached icon or performed the first
+     * vanilla draw and captured it. False leaves rendering entirely to vanilla.
+     */
+    public static boolean renderOrCapture(ItemRenderer renderer, ItemStack stack, int x, int y) {
+        if (CAPTURING.get() || !isEligible(stack)) {
             return false;
         }
 
@@ -44,31 +51,137 @@ public final class GpuIconCache {
             return false;
         }
 
-        Entry entry = ENTRIES.get(key);
-        if (entry == null) {
+        Entry cached = ENTRIES.get(key);
+        if (cached != null) {
+            return drawTexture(cached.textureId, x, y, true);
+        }
+
+        return renderVanillaAndCapture(renderer, stack, x, y, key);
+    }
+
+    /** Called before Minecraft rebuilds item/texture resources. */
+    public static void clear() {
+        for (Entry entry : ENTRIES.values()) {
+            GL11.glDeleteTextures(entry.textureId);
+        }
+        ENTRIES.clear();
+        disabledAfterError = false;
+    }
+
+    private static boolean renderVanillaAndCapture(ItemRenderer renderer, ItemStack stack,
+                                                   int x, int y, Key key) {
+        PixelRect rect = getPixelRect(x, y);
+        if (rect == null) {
             return false;
         }
 
+        int backgroundTexture = 0;
+        int iconTexture = 0;
+        boolean pushed = false;
+        boolean backgroundSaved = false;
+        boolean regionCleared = false;
+
+        try {
+            GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
+            pushed = true;
+
+            // Preserve the GUI slot exactly; only the icon's 16x16 region is
+            // cleared before the original renderer paints the transparent icon.
+            backgroundTexture = copyRegionToTexture(rect);
+            backgroundSaved = backgroundTexture != 0;
+            if (!backgroundSaved) {
+                throw new IllegalStateException("Could not preserve GUI pixels for icon capture");
+            }
+
+            GL11.glEnable(GL11.GL_SCISSOR_TEST);
+            GL11.glScissor(rect.x, rect.y, rect.width, rect.height);
+            GL11.glColorMask(true, true, true, true);
+            GL11.glClearColor(0.0F, 0.0F, 0.0F, 0.0F);
+            GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
+            regionCleared = true;
+
+            CAPTURING.set(Boolean.TRUE);
+            try {
+                // Re-enter the real ItemRenderer method. The mixin sees the
+                // guard and lets vanilla execute normally exactly once.
+                renderer.renderGuiItem(stack, x, y);
+            } finally {
+                CAPTURING.set(Boolean.FALSE);
+            }
+
+            iconTexture = copyRegionToTexture(rect);
+            if (iconTexture == 0) {
+                throw new IllegalStateException("Could not copy rendered item icon to a GPU texture");
+            }
+
+            // Restore the slot/background before returning to the GUI.
+            drawTexture(backgroundTexture, x, y, false);
+            regionCleared = false;
+
+            GL11.glPopAttrib();
+            pushed = false;
+
+            GL11.glDeleteTextures(backgroundTexture);
+            backgroundTexture = 0;
+
+            ENTRIES.put(key, new Entry(iconTexture));
+            iconTexture = 0;
+            trimToLimit();
+            return true;
+        } catch (Throwable error) {
+            CAPTURING.set(Boolean.FALSE);
+
+            if (backgroundSaved && regionCleared) {
+                try {
+                    drawTexture(backgroundTexture, x, y, false);
+                } catch (Throwable restoreError) {
+                    error.addSuppressed(restoreError);
+                }
+            }
+            if (pushed) {
+                safePopAttrib();
+            }
+            if (backgroundTexture != 0) {
+                GL11.glDeleteTextures(backgroundTexture);
+            }
+            if (iconTexture != 0) {
+                GL11.glDeleteTextures(iconTexture);
+            }
+
+            disableForSession(error);
+            return false;
+        }
+    }
+
+    private static boolean drawTexture(int textureId, int x, int y, boolean transparentIcon) {
         boolean pushed = false;
         try {
             GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
             pushed = true;
             GL11.glEnable(GL11.GL_TEXTURE_2D);
             GL11.glDisable(GL11.GL_DEPTH_TEST);
+            GL11.glDepthMask(false);
             GL11.glDisable(GL11.GL_LIGHTING);
-            GL11.glEnable(GL11.GL_BLEND);
-            GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+            GL11.glDisable(GL11.GL_ALPHA_TEST);
             GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
-            GL11.glBindTexture(GL11.GL_TEXTURE_2D, entry.textureId);
+            if (transparentIcon) {
+                GL11.glEnable(GL11.GL_BLEND);
+                GL14.glBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA,
+                        GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
+            } else {
+                GL11.glDisable(GL11.GL_BLEND);
+            }
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, textureId);
 
-            // OpenGL 2.1 compatibility-profile textured quad. Texture V is
-            // flipped because glCopyTexImage2D reads from the lower-left origin.
+            // Compatibility-profile textured quad; V is flipped for the
+            // lower-left origin used by glCopyTexImage2D.
             GL11.glBegin(GL11.GL_QUADS);
             GL11.glTexCoord2f(0.0F, 1.0F); GL11.glVertex3f(x, y, 0.0F);
             GL11.glTexCoord2f(1.0F, 1.0F); GL11.glVertex3f(x + ICON_SIZE, y, 0.0F);
             GL11.glTexCoord2f(1.0F, 0.0F); GL11.glVertex3f(x + ICON_SIZE, y + ICON_SIZE, 0.0F);
             GL11.glTexCoord2f(0.0F, 0.0F); GL11.glVertex3f(x, y + ICON_SIZE, 0.0F);
             GL11.glEnd();
+
             GL11.glPopAttrib();
             pushed = false;
             return true;
@@ -79,74 +192,19 @@ public final class GpuIconCache {
         }
     }
 
-    public static void captureAfterVanillaRender(ItemStack stack, int x, int y) {
-        if (disabledAfterError || !isEligible(stack)) {
-            return;
+    private static int copyRegionToTexture(PixelRect rect) {
+        int textureId = GL11.glGenTextures();
+        if (textureId == 0) {
+            return 0;
         }
-
-        Key key = createKey(stack);
-        if (key == null || ENTRIES.containsKey(key)) {
-            return;
-        }
-
-        Minecraft minecraft = Minecraft.getInstance();
-        MainMainWindow window = minecraft.getWindow();
-        int framebufferWidth = window.getScreenWidth();
-        int framebufferHeight = window.getScreenHeight();
-        if (framebufferWidth <= 0 || framebufferHeight <= 0
-                || window.getGuiScaledWidth() <= 0 || window.getGuiScaledHeight() <= 0) {
-            return;
-        }
-
-        double scaleX = framebufferWidth / (double) window.getGuiScaledWidth();
-        double scaleY = framebufferHeight / (double) window.getGuiScaledHeight();
-        int pixelX = MathHelper.floor(x * scaleX);
-        int pixelY = framebufferHeight - MathHelper.ceil((y + ICON_SIZE) * scaleY);
-        int pixelWidth = Math.max(1, MathHelper.ceil(ICON_SIZE * scaleX));
-        int pixelHeight = Math.max(1, MathHelper.ceil(ICON_SIZE * scaleY));
-
-        if (pixelX < 0 || pixelY < 0 || pixelX + pixelWidth > framebufferWidth
-                || pixelY + pixelHeight > framebufferHeight) {
-            return;
-        }
-
-        int textureId = 0;
-        boolean pushed = false;
-        try {
-            GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
-            pushed = true;
-            textureId = GL11.glGenTextures();
-            GL11.glBindTexture(GL11.GL_TEXTURE_2D, textureId);
-            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
-            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
-            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL11.GL_CLAMP);
-            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL11.GL_CLAMP);
-            GL11.glCopyTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA8,
-                    pixelX, pixelY, pixelWidth, pixelHeight, 0);
-            GL11.glPopAttrib();
-            pushed = false;
-
-            ENTRIES.put(key, new Entry(textureId, pixelWidth, pixelHeight));
-            textureId = 0;
-            trimToLimit();
-        } catch (Throwable error) {
-            if (pushed) {
-                safePopAttrib();
-            }
-            if (textureId != 0) {
-                GL11.glDeleteTextures(textureId);
-            }
-            disableForSession(error);
-        }
-    }
-
-    /** Called before Minecraft rebuilds item/texture resources. */
-    public static void clear() {
-        for (Entry entry : ENTRIES.values()) {
-            GL11.glDeleteTextures(entry.textureId);
-        }
-        ENTRIES.clear();
-        disabledAfterError = false;
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, textureId);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL11.GL_CLAMP);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL11.GL_CLAMP);
+        GL11.glCopyTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA8,
+                rect.x, rect.y, rect.width, rect.height, 0);
+        return textureId;
     }
 
     private static boolean isEligible(ItemStack stack) {
@@ -165,22 +223,45 @@ public final class GpuIconCache {
     }
 
     private static Key createKey(ItemStack stack) {
-        Minecraft minecraft = Minecraft.getInstance();
-        Window window = minecraft.getWindow();
+        MainWindow window = Minecraft.getInstance().getWindow();
+        if (window.getScreenWidth() <= 0 || window.getScreenHeight() <= 0
+                || window.getGuiScaledWidth() <= 0 || window.getGuiScaledHeight() <= 0) {
+            return null;
+        }
         int width = Math.max(1, MathHelper.ceil(ICON_SIZE
-                * window.getWidth() / (double) window.getGuiScaledWidth()));
+                * window.getScreenWidth() / (double) window.getGuiScaledWidth()));
         int height = Math.max(1, MathHelper.ceil(ICON_SIZE
-                * window.getHeight() / (double) window.getGuiScaledHeight()));
+                * window.getScreenHeight() / (double) window.getGuiScaledHeight()));
         return new Key(stack.getItem(), stack.getDamageValue(), width, height);
+    }
+
+    private static PixelRect getPixelRect(int x, int y) {
+        MainWindow window = Minecraft.getInstance().getWindow();
+        int framebufferWidth = window.getScreenWidth();
+        int framebufferHeight = window.getScreenHeight();
+        if (framebufferWidth <= 0 || framebufferHeight <= 0
+                || window.getGuiScaledWidth() <= 0 || window.getGuiScaledHeight() <= 0) {
+            return null;
+        }
+
+        double scaleX = framebufferWidth / (double) window.getGuiScaledWidth();
+        double scaleY = framebufferHeight / (double) window.getGuiScaledHeight();
+        int pixelX = MathHelper.floor(x * scaleX);
+        int pixelY = framebufferHeight - MathHelper.ceil((y + ICON_SIZE) * scaleY);
+        int pixelWidth = Math.max(1, MathHelper.ceil(ICON_SIZE * scaleX));
+        int pixelHeight = Math.max(1, MathHelper.ceil(ICON_SIZE * scaleY));
+        if (pixelX < 0 || pixelY < 0 || pixelX + pixelWidth > framebufferWidth
+                || pixelY + pixelHeight > framebufferHeight) {
+            return null;
+        }
+        return new PixelRect(pixelX, pixelY, pixelWidth, pixelHeight);
     }
 
     private static void trimToLimit() {
         int limit = DeftInventoryConfig.MAX_GPU_ICON_CACHE_ENTRIES.get();
         while (ENTRIES.size() > Math.min(HARD_LIMIT, limit)) {
             Iterator<Map.Entry<Key, Entry>> iterator = ENTRIES.entrySet().iterator();
-            if (!iterator.hasNext()) {
-                return;
-            }
+            if (!iterator.hasNext()) return;
             Entry oldest = iterator.next().getValue();
             iterator.remove();
             GL11.glDeleteTextures(oldest.textureId);
@@ -191,7 +272,7 @@ public final class GpuIconCache {
         try {
             GL11.glPopAttrib();
         } catch (Throwable ignored) {
-            // Preserve the vanilla renderer if the driver rejected the cache path.
+            // Keep vanilla rendering available if a driver rejects a cache operation.
         }
     }
 
@@ -200,45 +281,38 @@ public final class GpuIconCache {
             disabledAfterError = true;
             DeftInventoryOptimizer.LOGGER.warn(
                     "GPU item-icon cache disabled for this session; vanilla item rendering remains active.", error);
-            clearTexturesAfterFailure();
+            try {
+                for (Entry entry : ENTRIES.values()) {
+                    GL11.glDeleteTextures(entry.textureId);
+                }
+            } catch (Throwable ignored) {
+                // Context may already be unavailable during shutdown/reload.
+            }
+            ENTRIES.clear();
         }
     }
 
-    private static void clearTexturesAfterFailure() {
-        try {
-            for (Entry entry : ENTRIES.values()) {
-                GL11.glDeleteTextures(entry.textureId);
-            }
-            ENTRIES.clear();
-        } catch (Throwable ignored) {
-            ENTRIES.clear();
+    private static final class PixelRect {
+        private final int x, y, width, height;
+        private PixelRect(int x, int y, int width, int height) {
+            this.x = x; this.y = y; this.width = width; this.height = height;
         }
     }
 
     private static final class Key {
         private final Item item;
-        private final int damage;
-        private final int width;
-        private final int height;
-
+        private final int damage, width, height;
         private Key(Item item, int damage, int width, int height) {
-            this.item = item;
-            this.damage = damage;
-            this.width = width;
-            this.height = height;
+            this.item = item; this.damage = damage; this.width = width; this.height = height;
         }
-
-        @Override
-        public boolean equals(Object other) {
+        @Override public boolean equals(Object other) {
             if (this == other) return true;
             if (!(other instanceof Key)) return false;
             Key key = (Key) other;
             return item == key.item && damage == key.damage
                     && width == key.width && height == key.height;
         }
-
-        @Override
-        public int hashCode() {
+        @Override public int hashCode() {
             int result = System.identityHashCode(item);
             result = 31 * result + damage;
             result = 31 * result + width;
@@ -249,13 +323,6 @@ public final class GpuIconCache {
 
     private static final class Entry {
         private final int textureId;
-        private final int width;
-        private final int height;
-
-        private Entry(int textureId, int width, int height) {
-            this.textureId = textureId;
-            this.width = width;
-            this.height = height;
-        }
+        private Entry(int textureId) { this.textureId = textureId; }
     }
 }
