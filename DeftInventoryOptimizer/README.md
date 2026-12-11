@@ -1,32 +1,32 @@
-# DeftInventory Optimizer 1.1.0
+# DeftInventory Optimizer 1.2.0
 
-Target: Minecraft 1.16.5 / Forge 36.2.42 / Java 8. OptiFine HD U G8 is a compatibility target, **not yet runtime-verified**.
+Target: Minecraft 1.16.5 / Forge 36.2.42 / Java 8. OpenGL 2.1 compatibility path. OptiFine HD U G8 is a compatibility target, **not runtime-verified**.
 
 ## Implemented in source
-- Bounded identity cache for baked item models with an empty override list.
-- Static model results are reused across render frames, covering repeated hotbar and inventory rendering.
-- Exact ItemStack identity plus item/damage/count validation.
-- NBT-bearing stacks, models with override predicates, and custom-renderer models always use vanilla model resolution.
-- ModelBakeEvent invalidates cached baked-model references after model rebuilds.
-- Bounded eviction (default 256, hard maximum 1024).
-- Optional aggregate hit/miss/skipped counters.
 
-This targets CPU-side model lookup and override-resolution overhead. It does **not** remove item draw calls or guarantee an FPS increase. If the observed drop is GPU fill/draw-call bound, this cache may have little effect.
+- Bounded cross-frame baked-model lookup cache for models with no override predicates.
+- GPU-resident GUI icon cache for eligible static items, shared by hotbar and inventory because both route through ItemRenderer.renderGuiItem.
+- First occurrence uses vanilla rendering; the resulting 16x16 GUI icon is copied from the active framebuffer into an OpenGL texture using glCopyTexImage2D. Later occurrences draw a textured quad using the OpenGL 2.1 compatibility API.
+- Cache keys include item identity, damage value, and physical icon dimensions. Count and durability overlays remain vanilla-rendered separately.
+- NBT-bearing stacks, enchanted items, override models, and custom-renderer models always use vanilla item rendering.
+- GPU textures are bounded (default 96, hard maximum 256), deleted on eviction, and cleared when item resources reload.
+- GPU cache can be disabled with rendering.enableGpuIconCache if a resource pack animates item icons or a graphics mod conflicts with the capture path.
 
-## Deliberately not implemented
-GPU icon atlas replacement, draw-call batching, glint replacement, tooltip caching, and vanilla overlay replacement are not enabled. These can break NBT-dependent, animated, resource-pack, modded, custom-renderer, or OptiFine behavior. Vanilla remains responsible for drawing every item.
+## Important limitations
+
+This is a conservative GUI-only texture cache, not a general-purpose GPU renderer or a draw-call batching system. It copies pixels from the active framebuffer after vanilla renders an icon; the first draw of each eligible item is therefore not accelerated. Animated resource-pack item textures may be frozen after the first capture. Enchanted, NBT-dependent, override-driven, and custom-renderer items are intentionally excluded. The cache may not help if the bottleneck is GPU fill-rate or the driver itself.
+
+The OpenGL cache uses compatibility-profile calls available in OpenGL 2.1; it does not require OpenGL 3.x, shaders, VAOs, or modern buffer APIs. OptiFine/Intel driver compatibility still needs an in-game test. If the cache path encounters a GL error, it disables itself for that session and vanilla rendering continues.
 
 ## Build
+
 Use JDK 8 and Gradle 6.9.4:
 ```
 gradle --no-daemon clean build
 ```
-Expected JAR: build/libs/DeftInventory-Optimizer-1.0.0.jar (version metadata is updated separately before release).
 
-A GitHub Actions workflow builds this project with Temurin Java 8. A CI build does not establish OptiFine runtime compatibility.
+A successful CI build does not establish runtime compatibility or prove an FPS gain.
 
-## Verification status
-The cross-frame cache change is source-authored but has not yet been compiled, launched, visually compared, or benchmarked. Do not treat it as a verified release until CI and in-game tests pass.
+## Verification protocol
 
-## Test protocol
-Compare Forge-only, Forge+OptiFine G8, and Forge+OptiFine+mod using the same world, inventory, resolution, render settings, resource packs, and frame cap. Test 9 empty slots vs 9 filled slots, then 10/30/50/100 distinct items, enchanted, NBT-heavy, animated, and modded stacks. Record median frame time, 1% low frame time, render-thread CPU time, GPU utilization if available, GC activity, cache hits/misses, and retained entries over repeated open/close cycles.
+Compare Forge-only, Forge+OptiFine G8, and Forge+OptiFine+mod with the same world, GUI scale, resource packs, render settings, and frame cap. Test empty vs filled hotbar, inventory open/closed, 10/30/50/100 distinct items, damaged items, enchanted items, NBT-heavy stacks, animated resource packs, and repeated resource reloads. Record median frame time and 1% low frame time. Verify icon orientation, transparency, glint, count text, durability bars, tooltips, and GUI layering. This branch is source-authored; it must pass CI and in-game checks before being treated as a release.
