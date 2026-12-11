@@ -27,6 +27,8 @@ import java.util.Map;
 public final class GpuIconCache {
     private static final int ICON_SIZE = 16;
     private static final int HARD_LIMIT = 256;
+    private static final int ATLAS_CELL_SIZE = 64, ATLAS_COLUMNS = 16, ATLAS_SIZE = 1024;
+    private static int atlasTexture, nextSlot;
     private static final ThreadLocal<Boolean> CAPTURING =
             new ThreadLocal<Boolean>() {
                 @Override protected Boolean initialValue() { return Boolean.FALSE; }
@@ -58,21 +60,16 @@ public final class GpuIconCache {
         }
 
         Entry cached = ENTRIES.get(key);
-        if (cached != null) {
-            return drawTexture(cached.textureId, x, y, true);
-        }
+        if (cached != null) return drawAtlasIcon(cached, x, y);
 
         return renderVanillaAndCapture(renderer, stack, x, y, key);
     }
 
     /** Called before Minecraft rebuilds item/texture resources. */
     public static void clear() {
-        for (Entry entry : ENTRIES.values()) {
-            GL11.glDeleteTextures(entry.textureId);
-        }
-        ENTRIES.clear();
-        ELIGIBILITY.clear();
-        disabledAfterError = false;
+        ENTRIES.clear(); ELIGIBILITY.clear();
+        if (atlasTexture != 0) GL11.glDeleteTextures(atlasTexture);
+        atlasTexture = 0; nextSlot = 0; disabledAfterError = false;
     }
 
     private static boolean renderVanillaAndCapture(ItemRenderer renderer, ItemStack stack,
@@ -116,10 +113,9 @@ public final class GpuIconCache {
                 CAPTURING.set(Boolean.FALSE);
             }
 
-            iconTexture = copyRegionToTexture(rect);
-            if (iconTexture == 0) {
-                throw new IllegalStateException("Could not copy rendered item icon to a GPU texture");
-            }
+            if (rect.width > ATLAS_CELL_SIZE || rect.height > ATLAS_CELL_SIZE) throw new IllegalStateException("GUI icon exceeds atlas cell size");
+            int slot = allocateAtlasSlot();
+            if (!copyRegionToAtlas(rect, slot)) throw new IllegalStateException("Could not copy icon into atlas");
 
             // Restore the slot/background before returning to the GUI.
             if (!drawTexture(backgroundTexture, x, y, false)) {
@@ -133,9 +129,7 @@ public final class GpuIconCache {
             GL11.glDeleteTextures(backgroundTexture);
             backgroundTexture = 0;
 
-            ENTRIES.put(key, new Entry(iconTexture));
-            iconTexture = 0;
-            trimToLimit();
+            ENTRIES.put(key, new Entry(slot, rect.width, rect.height));
             return true;
         } catch (Throwable error) {
             CAPTURING.set(Boolean.FALSE);
@@ -216,6 +210,48 @@ public final class GpuIconCache {
         return textureId;
     }
 
+    private static boolean ensureAtlas() {
+        if (atlasTexture != 0) return true;
+        atlasTexture = GL11.glGenTextures(); if (atlasTexture == 0) return false;
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, atlasTexture);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL11.GL_CLAMP);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL11.GL_CLAMP);
+        GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGBA8, ATLAS_SIZE, ATLAS_SIZE, 0, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, (java.nio.ByteBuffer) null);
+        return true;
+    }
+    private static boolean copyRegionToAtlas(PixelRect r, int slot) {
+        if (!ensureAtlas()) return false;
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, atlasTexture);
+        GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, (slot % ATLAS_COLUMNS) * ATLAS_CELL_SIZE, (slot / ATLAS_COLUMNS) * ATLAS_CELL_SIZE, r.x, r.y, r.width, r.height);
+        return true;
+    }
+    private static int allocateAtlasSlot() {
+        int limit = Math.max(1, Math.min(HARD_LIMIT, DeftInventoryConfig.MAX_GPU_ICON_CACHE_ENTRIES.get()));
+        int reusable = -1;
+        while (ENTRIES.size() >= limit) {
+            Iterator<Map.Entry<Key, Entry>> it = ENTRIES.entrySet().iterator(); if (!it.hasNext()) break;
+            reusable = it.next().getValue().slot; it.remove();
+        }
+        return reusable >= 0 ? reusable : nextSlot++ % HARD_LIMIT;
+    }
+    private static boolean drawAtlasIcon(Entry e, int x, int y) {
+        if (atlasTexture == 0) return false; boolean pushed = false;
+        try {
+            GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS); pushed = true;
+            GL11.glEnable(GL11.GL_TEXTURE_2D); GL11.glDisable(GL11.GL_DEPTH_TEST); GL11.glDepthMask(false);
+            GL11.glDisable(GL11.GL_LIGHTING); GL11.glDisable(GL11.GL_ALPHA_TEST); GL11.glEnable(GL11.GL_BLEND);
+            GL14.glBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
+            GL11.glColor4f(1,1,1,1); GL11.glBindTexture(GL11.GL_TEXTURE_2D, atlasTexture);
+            int ax=(e.slot%ATLAS_COLUMNS)*ATLAS_CELL_SIZE, ay=(e.slot/ATLAS_COLUMNS)*ATLAS_CELL_SIZE;
+            float u0=ax/(float)ATLAS_SIZE, v0=ay/(float)ATLAS_SIZE, u1=(ax+e.width)/(float)ATLAS_SIZE, v1=(ay+e.height)/(float)ATLAS_SIZE;
+            GL11.glBegin(GL11.GL_QUADS);
+            GL11.glTexCoord2f(u0,v1); GL11.glVertex3f(x,y,0); GL11.glTexCoord2f(u1,v1); GL11.glVertex3f(x+ICON_SIZE,y,0);
+            GL11.glTexCoord2f(u1,v0); GL11.glVertex3f(x+ICON_SIZE,y+ICON_SIZE,0); GL11.glTexCoord2f(u0,v0); GL11.glVertex3f(x,y+ICON_SIZE,0);
+            GL11.glEnd(); GL11.glPopAttrib(); pushed=false; return true;
+        } catch (Throwable error) { if (pushed) safePopAttrib(); disableForSession(error); return false; }
+    }
     private static boolean isEligible(ItemStack stack, Key key) {
         Boolean known = ELIGIBILITY.get(key);
         if (known != null) {
@@ -277,17 +313,6 @@ public final class GpuIconCache {
         return new PixelRect(pixelX, pixelY, pixelWidth, pixelHeight);
     }
 
-    private static void trimToLimit() {
-        int limit = DeftInventoryConfig.MAX_GPU_ICON_CACHE_ENTRIES.get();
-        while (ENTRIES.size() > Math.min(HARD_LIMIT, limit)) {
-            Iterator<Map.Entry<Key, Entry>> iterator = ENTRIES.entrySet().iterator();
-            if (!iterator.hasNext()) return;
-            Entry oldest = iterator.next().getValue();
-            iterator.remove();
-            GL11.glDeleteTextures(oldest.textureId);
-        }
-    }
-
     private static void safePopAttrib() {
         try {
             GL11.glPopAttrib();
@@ -301,15 +326,9 @@ public final class GpuIconCache {
             disabledAfterError = true;
             DeftInventoryOptimizer.LOGGER.warn(
                     "GPU item-icon cache disabled for this session; vanilla item rendering remains active.", error);
-            try {
-                for (Entry entry : ENTRIES.values()) {
-                    GL11.glDeleteTextures(entry.textureId);
-                }
-            } catch (Throwable ignored) {
-                // Context may already be unavailable during shutdown/reload.
-            }
-            ENTRIES.clear();
-            ELIGIBILITY.clear();
+            try { if (atlasTexture != 0) GL11.glDeleteTextures(atlasTexture); }
+            catch (Throwable ignored) { /* GL context may be unavailable. */ }
+            atlasTexture=0; nextSlot=0; ENTRIES.clear(); ELIGIBILITY.clear();
         }
     }
 
@@ -343,7 +362,7 @@ public final class GpuIconCache {
     }
 
     private static final class Entry {
-        private final int textureId;
-        private Entry(int textureId) { this.textureId = textureId; }
+        private final int slot, width, height;
+        private Entry(int slot, int width, int height) { this.slot=slot; this.width=width; this.height=height; }
     }
 }
