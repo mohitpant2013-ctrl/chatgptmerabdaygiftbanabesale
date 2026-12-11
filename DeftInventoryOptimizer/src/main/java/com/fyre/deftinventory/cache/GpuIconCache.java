@@ -35,6 +35,10 @@ public final class GpuIconCache {
             };
     private static final Map<Key, Entry> ENTRIES =
             new LinkedHashMap<Key, Entry>(128, 0.75F, true);
+    // Reuse one mutable lookup key per render thread; only cache insertions allocate a stable key.
+    private static final ThreadLocal<Key> LOOKUP_KEY = new ThreadLocal<Key>() {
+        @Override protected Key initialValue() { return new Key(null, 0, 0, 0); }
+    };
     // Eligibility is stable for an item/damage/GUI scale until resource reload.
     // This avoids resolving the baked model on every hotbar frame.
     private static final Map<Key, Boolean> ELIGIBILITY =
@@ -62,7 +66,8 @@ public final class GpuIconCache {
         Entry cached = ENTRIES.get(key);
         if (cached != null) return drawAtlasIcon(cached, x, y);
 
-        return renderVanillaAndCapture(renderer, stack, x, y, key);
+        // The thread-local probe must never be retained by a map.
+        return renderVanillaAndCapture(renderer, stack, x, y, key.copy());
     }
 
     /** Called before Minecraft rebuilds item/texture resources. */
@@ -273,7 +278,7 @@ public final class GpuIconCache {
             return false;
         }
 
-        ELIGIBILITY.put(key, Boolean.valueOf(eligible));
+        ELIGIBILITY.put(key.copy(), Boolean.valueOf(eligible));
         while (ELIGIBILITY.size() > HARD_LIMIT) {
             Iterator<Key> iterator = ELIGIBILITY.keySet().iterator();
             if (!iterator.hasNext()) break;
@@ -293,7 +298,9 @@ public final class GpuIconCache {
                 * window.getScreenWidth() / (double) window.getGuiScaledWidth()));
         int height = Math.max(1, MathHelper.ceil(ICON_SIZE
                 * window.getScreenHeight() / (double) window.getGuiScaledHeight()));
-        return new Key(stack.getItem(), stack.getDamageValue(), width, height);
+        Key key = LOOKUP_KEY.get();
+        key.set(stack.getItem(), stack.getDamageValue(), width, height);
+        return key;
     }
 
     private static PixelRect getPixelRect(int x, int y) {
@@ -345,10 +352,16 @@ public final class GpuIconCache {
     }
 
     private static final class Key {
-        private final Item item;
-        private final int damage, width, height;
+        private Item item;
+        private int damage, width, height;
         private Key(Item item, int damage, int width, int height) {
+            set(item, damage, width, height);
+        }
+        private void set(Item item, int damage, int width, int height) {
             this.item = item; this.damage = damage; this.width = width; this.height = height;
+        }
+        private Key copy() {
+            return new Key(item, damage, width, height);
         }
         @Override public boolean equals(Object other) {
             if (this == other) return true;
