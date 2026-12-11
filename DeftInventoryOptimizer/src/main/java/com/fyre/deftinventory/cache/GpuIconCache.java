@@ -49,8 +49,10 @@ public final class GpuIconCache {
             return false;
         }
 
+        boolean pushed = false;
         try {
             GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
+            pushed = true;
             GL11.glEnable(GL11.GL_TEXTURE_2D);
             GL11.glDisable(GL11.GL_DEPTH_TEST);
             GL11.glDisable(GL11.GL_LIGHTING);
@@ -68,9 +70,10 @@ public final class GpuIconCache {
             GL11.glTexCoord2f(0.0F, 0.0F); GL11.glVertex3f(x, y + ICON_SIZE, 0.0F);
             GL11.glEnd();
             GL11.glPopAttrib();
+            pushed = false;
             return true;
         } catch (Throwable error) {
-            safePopAttrib();
+            if (pushed) safePopAttrib();
             disableForSession(error);
             return false;
         }
@@ -88,8 +91,8 @@ public final class GpuIconCache {
 
         Minecraft minecraft = Minecraft.getInstance();
         MainMainWindow window = minecraft.getWindow();
-        int framebufferWidth = window.getWidth();
-        int framebufferHeight = window.getHeight();
+        int framebufferWidth = window.getScreenWidth();
+        int framebufferHeight = window.getScreenHeight();
         if (framebufferWidth <= 0 || framebufferHeight <= 0
                 || window.getGuiScaledWidth() <= 0 || window.getGuiScaledHeight() <= 0) {
             return;
