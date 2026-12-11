@@ -4,13 +4,10 @@ import com.fyre.deftinventory.DeftInventoryOptimizer;
 import com.fyre.deftinventory.config.DeftInventoryConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.model.IBakedModel;
-import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.Util;
 import net.minecraft.util.math.MathHelper;
-import net.minecraft.client.renderer.Window;
+import com.mojang.blaze3d.platform.Window;
 import org.lwjgl.opengl.GL11;
 
 import java.util.Iterator;
@@ -93,7 +90,8 @@ public final class GpuIconCache {
         Window window = minecraft.getWindow();
         int framebufferWidth = window.getWidth();
         int framebufferHeight = window.getHeight();
-        if (framebufferWidth <= 0 || framebufferHeight <= 0) {
+        if (framebufferWidth <= 0 || framebufferHeight <= 0
+                || window.getGuiScaledWidth() <= 0 || window.getGuiScaledHeight() <= 0) {
             return;
         }
 
