@@ -59,7 +59,7 @@ public final class FrameModelCache {
         if (!DeftInventoryConfig.ENABLE_FRAME_MODEL_CACHE.get()
                 || stack == null || stack.isEmpty() || stack.hasTag()
                 || model == null || model.isCustomRenderer()
-                || model.getOverrides() == null || !model.getOverrides().isEmpty()) {
+                || model.getOverrides() == null || !model.getOverrides().getOverrides().isEmpty()) {
             return;
         }
 
