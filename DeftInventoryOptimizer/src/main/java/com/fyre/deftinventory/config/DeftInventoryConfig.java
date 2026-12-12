@@ -23,8 +23,8 @@ public final class DeftInventoryConfig {
                 .comment("Log aggregate CPU model-cache counters approximately every 10 seconds.")
                 .define("logCacheStats", false);
         ENABLE_GPU_ICON_CACHE = builder
-                .comment("Experimental OpenGL GUI icon cache. Disabled by default until OptiFine, resource-pack, and custom-HUD runtime testing is complete. Enable manually only if you accept possible visual incompatibilities.")
-                .define("enableGpuIconCache", false);
+                .comment("Experimental OpenGL GUI icon cache for static hotbar/inventory icons. Disable if OptiFine, resource packs, or custom HUDs cause visual or rendering issues.")
+                .define("enableGpuIconCache", true);
         MAX_GPU_ICON_CACHE_ENTRIES = builder
                 .comment("Maximum GPU icon textures retained. Evicted textures are deleted from OpenGL.")
                 .defineInRange("maxGpuIconCacheEntries", 96, 8, 256);
