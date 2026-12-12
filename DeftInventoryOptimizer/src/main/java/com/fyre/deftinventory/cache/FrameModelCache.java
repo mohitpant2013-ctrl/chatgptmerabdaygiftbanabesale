@@ -37,6 +37,7 @@ public final class FrameModelCache {
     private static int storesThisFrame;
     // Forge config values are sampled once per render frame, not for every item lookup.
     private static boolean cacheEnabledThisFrame;
+    private static int maxEntriesThisFrame = 256;
 
     private FrameModelCache() { }
 
@@ -65,7 +66,7 @@ public final class FrameModelCache {
             return;
         }
 
-        int limit = DeftInventoryConfig.MAX_RETAINED_ENTRIES.get();
+        int limit = maxEntriesThisFrame;
         Entry existing = ENTRIES.get(stack);
         if (existing != null) {
             existing.update(stack, model);
@@ -90,6 +91,7 @@ public final class FrameModelCache {
 
     public static void beginFrame() {
         cacheEnabledThisFrame = DeftInventoryConfig.ENABLE_FRAME_MODEL_CACHE.get();
+        maxEntriesThisFrame = DeftInventoryConfig.MAX_RETAINED_ENTRIES.get();
         maybeLogStats();
         frameId++;
         storesThisFrame = 0;
