@@ -87,6 +87,7 @@ public final class GpuIconCache {
 
     /** Called before Minecraft rebuilds item/texture resources. */
     public static void clear() {
+        for (Entry entry : ENTRIES.values()) deleteDisplayList(entry.displayList);
         ENTRIES.clear(); ELIGIBILITY.clear();
         if (atlasTexture != 0) GL11.glDeleteTextures(atlasTexture);
         atlasTexture = 0; nextSlot = 0; disabledAfterError = false;
@@ -150,7 +151,9 @@ public final class GpuIconCache {
             GL11.glDeleteTextures(backgroundTexture);
             backgroundTexture = 0;
 
-            ENTRIES.put(key, new Entry(slot, rect.width, rect.height));
+            Entry entry = new Entry(slot, rect.width, rect.height);
+            entry.displayList = createDisplayList(entry);
+            ENTRIES.put(key, entry);
             return true;
         } catch (Throwable error) {
             CAPTURING.set(Boolean.FALSE);
@@ -253,29 +256,84 @@ public final class GpuIconCache {
         int reusable = -1;
         while (ENTRIES.size() >= limit) {
             Iterator<Map.Entry<Key, Entry>> it = ENTRIES.entrySet().iterator(); if (!it.hasNext()) break;
-            reusable = it.next().getValue().slot; it.remove();
+            Entry removed = it.next().getValue();
+            reusable = removed.slot;
+            deleteDisplayList(removed.displayList);
+            it.remove();
         }
         return reusable >= 0 ? reusable : nextSlot++ % HARD_LIMIT;
     }
-    private static boolean drawAtlasIcon(Entry e, int x, int y) {
-        if (atlasTexture == 0) return false; boolean pushed = false;
+    // OpenGL 1.1 display lists are available on the target OpenGL 2.1 path.
+    // Compile each cached quad once rather than resubmitting its vertices every frame.
+    private static int createDisplayList(Entry e) {
+        int list = GL11.glGenLists(1);
+        if (list == 0) return 0;
         try {
-            // Cached-icon draws touch only these state groups. Avoid saving the
-            // full compatibility pipeline (lighting, fog, viewport, polygon, etc.)
-            // on every hotbar/inventory icon.
+            GL11.glNewList(list, GL11.GL_COMPILE);
+            GL11.glBegin(GL11.GL_QUADS);
+            GL11.glTexCoord2f(e.u0, e.v1); GL11.glVertex3f(0, 0, 0);
+            GL11.glTexCoord2f(e.u1, e.v1); GL11.glVertex3f(ICON_SIZE, 0, 0);
+            GL11.glTexCoord2f(e.u1, e.v0); GL11.glVertex3f(ICON_SIZE, ICON_SIZE, 0);
+            GL11.glTexCoord2f(e.u0, e.v0); GL11.glVertex3f(0, ICON_SIZE, 0);
+            GL11.glEnd();
+            GL11.glEndList();
+            return list;
+        } catch (Throwable error) {
+            try { GL11.glEndList(); } catch (Throwable ignored) { }
+            deleteDisplayList(list);
+            return 0;
+        }
+    }
+
+    private static void deleteDisplayList(int list) {
+        if (list != 0) {
+            try { GL11.glDeleteLists(list, 1); } catch (Throwable ignored) { }
+        }
+    }
+
+    private static boolean drawAtlasIcon(Entry e, int x, int y) {
+        if (atlasTexture == 0) return false;
+        boolean pushed = false;
+        try {
             GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT
                     | GL11.GL_DEPTH_BUFFER_BIT | GL11.GL_TEXTURE_BIT | GL11.GL_CURRENT_BIT);
             pushed = true;
-            GL11.glEnable(GL11.GL_TEXTURE_2D); GL11.glDisable(GL11.GL_DEPTH_TEST); GL11.glDepthMask(false);
-            GL11.glDisable(GL11.GL_LIGHTING); GL11.glDisable(GL11.GL_ALPHA_TEST); GL11.glEnable(GL11.GL_BLEND);
-            GL14.glBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
-            GL11.glColor4f(1,1,1,1); GL11.glBindTexture(GL11.GL_TEXTURE_2D, atlasTexture);
-            GL11.glBegin(GL11.GL_QUADS);
-            GL11.glTexCoord2f(e.u0,e.v1); GL11.glVertex3f(x,y,0); GL11.glTexCoord2f(e.u1,e.v1); GL11.glVertex3f(x+ICON_SIZE,y,0);
-            GL11.glTexCoord2f(e.u1,e.v0); GL11.glVertex3f(x+ICON_SIZE,y+ICON_SIZE,0); GL11.glTexCoord2f(e.u0,e.v0); GL11.glVertex3f(x,y+ICON_SIZE,0);
-            GL11.glEnd(); GL11.glPopAttrib(); pushed=false; return true;
-        } catch (Throwable error) { if (pushed) safePopAttrib(); disableForSession(error); return false; }
+            GL11.glEnable(GL11.GL_TEXTURE_2D);
+            GL11.glDisable(GL11.GL_DEPTH_TEST);
+            GL11.glDepthMask(false);
+            GL11.glDisable(GL11.GL_LIGHTING);
+            GL11.glDisable(GL11.GL_ALPHA_TEST);
+            GL11.glEnable(GL11.GL_BLEND);
+            GL14.glBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA,
+                    GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
+            GL11.glColor4f(1, 1, 1, 1);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, atlasTexture);
+            if (e.displayList != 0) {
+                GL11.glPushMatrix();
+                try {
+                    GL11.glTranslatef(x, y, 0.0F);
+                    GL11.glCallList(e.displayList);
+                } finally {
+                    GL11.glPopMatrix();
+                }
+            } else {
+                GL11.glBegin(GL11.GL_QUADS);
+                GL11.glTexCoord2f(e.u0, e.v1); GL11.glVertex3f(x, y, 0);
+                GL11.glTexCoord2f(e.u1, e.v1); GL11.glVertex3f(x + ICON_SIZE, y, 0);
+                GL11.glTexCoord2f(e.u1, e.v0); GL11.glVertex3f(x + ICON_SIZE, y + ICON_SIZE, 0);
+                GL11.glTexCoord2f(e.u0, e.v0); GL11.glVertex3f(x, y + ICON_SIZE, 0);
+                GL11.glEnd();
+            }
+            GL11.glPopAttrib();
+            pushed = false;
+            return true;
+        } catch (Throwable error) {
+            if (pushed) safePopAttrib();
+            disableForSession(error);
+            return false;
+        }
     }
+
     private static boolean isEligible(ItemStack stack, Key key) {
         Boolean known = ELIGIBILITY.get(key);
         if (known != null) {
@@ -369,7 +427,9 @@ public final class GpuIconCache {
                     "GPU item-icon cache disabled for this session; vanilla item rendering remains active.", error);
             try { if (atlasTexture != 0) GL11.glDeleteTextures(atlasTexture); }
             catch (Throwable ignored) { /* GL context may be unavailable. */ }
-            atlasTexture=0; nextSlot=0; ENTRIES.clear(); ELIGIBILITY.clear();
+            atlasTexture=0; nextSlot=0;
+            for (Entry entry : ENTRIES.values()) deleteDisplayList(entry.displayList);
+            ENTRIES.clear(); ELIGIBILITY.clear();
         }
     }
 
@@ -411,6 +471,7 @@ public final class GpuIconCache {
     private static final class Entry {
         private final int slot;
         private final float u0, v0, u1, v1;
+        private int displayList;
         private Entry(int slot, int width, int height) {
             this.slot = slot;
             int atlasX = (slot % ATLAS_COLUMNS) * ATLAS_CELL_SIZE;
