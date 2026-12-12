@@ -4,11 +4,11 @@ license="MIT"
 issueTrackerURL="https://github.com/mohitpant2013-ctrl/chatgptmerabdaygiftbanabesale/issues"
 [[mods]]
 modId="deftinventory"
-version="1.1.0"
+version="1.3.0"
 displayName="DeftInventory Optimizer"
 authors="FyreDeft"
-description='''Static baked-model lookup reuse for Minecraft 1.16.5 Forge.
-Preserves vanilla item drawing and falls back for tagged, dynamic, and custom-renderer models.'''
+description='''Client-side hotbar and inventory rendering optimizations for Minecraft 1.16.5 Forge.
+Static baked-model lookup reuse is enabled by default. Experimental GPU icon caching is opt-in and disabled by default.''
 [[dependencies.deftinventory]]
 modId="forge"
 mandatory=true
