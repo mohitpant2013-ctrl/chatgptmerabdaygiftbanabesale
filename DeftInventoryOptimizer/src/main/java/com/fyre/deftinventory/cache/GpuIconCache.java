@@ -442,12 +442,17 @@ public final class GpuIconCache {
 
     private static final class Key {
         private Item item;
-        private int damage, width, height;
+        private int damage, width, height, hash;
         private Key(Item item, int damage, int width, int height) {
             set(item, damage, width, height);
         }
         private void set(Item item, int damage, int width, int height) {
             this.item = item; this.damage = damage; this.width = width; this.height = height;
+            int result = System.identityHashCode(item);
+            result = 31 * result + damage;
+            result = 31 * result + width;
+            result = 31 * result + height;
+            this.hash = result;
         }
         private Key copy() {
             return new Key(item, damage, width, height);
@@ -460,11 +465,7 @@ public final class GpuIconCache {
                     && width == key.width && height == key.height;
         }
         @Override public int hashCode() {
-            int result = System.identityHashCode(item);
-            result = 31 * result + damage;
-            result = 31 * result + width;
-            result = 31 * result + height;
-            return result;
+            return hash;
         }
     }
 
