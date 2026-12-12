@@ -1,18 +1,16 @@
-# Compatibility report — 1.1.0 source candidate
+# Compatibility report — 1.3.0
 
 | Target | Evidence status |
 |---|---|
-| Minecraft 1.16.5 | Source targets this version; runtime not tested |
-| Forge 36.2.42 | Dependency pinned; compilation/runtime not tested |
-| Java 8 | Source target 1.8; JDK 8 compilation not tested |
-| OptiFine HD U G8 | Not tested; optional mixin uses require=0 |
-| Intel HD Graphics / OpenGL 2.1 | No direct OpenGL calls; hardware runtime not tested |
-| Vanilla visual parity | Vanilla ItemRenderer still draws all items; pixel comparison not run |
-| Dynamic/override models | Override-bearing models bypass cache |
-| Modded/custom renderers | Custom-renderer baked models bypass cache; runtime not tested |
+| Minecraft 1.16.5 | Build target; runtime not tested |
+| Forge 36.2.42 | Dependency pinned; CI build pending for this release commit |
+| Java 8 | CI toolchain configured; runtime not tested on user's machine |
+| OptiFine HD U G8 | Intended target; not runtime tested |
+| Intel HD Graphics / OpenGL 2.1 | Optional GPU cache uses compatibility-profile calls; hardware test not run |
+| Custom HUD mods | Not runtime tested |
+| Static baked models | Cached only when override list is empty; tagged and dynamic stacks bypass |
+| GPU icon cache | Experimental and disabled by default |
 
-The optimization reuses baked-model lookup results across frames only when the model's override list is empty. This is intended for static hotbar/inventory icons. NBT-bearing stacks, dynamic override models, and custom renderers remain on vanilla resolution.
+The default path preserves vanilla GUI item drawing and only reuses eligible baked-model lookup results. The experimental GPU icon cache changes GUI drawing and uses framebuffer copies; it remains opt-in until tested against OptiFine, animated resource packs, custom HUDs, and the target Intel driver.
 
-This is a CPU-side lookup optimization, not a draw-call or GPU batching optimization. It may not address a GPU-bound hotbar slowdown.
-
-No compile, launch, OptiFine G8 compatibility test, pixel-parity test, or hardware benchmark has been completed. Source-level fallback rules are not proof of runtime compatibility.
+No runtime launch, pixel-parity test, OptiFine compatibility test, or hardware benchmark has been completed.
