@@ -29,6 +29,12 @@ public final class GpuIconCache {
     private static final int HARD_LIMIT = 256;
     private static final int ATLAS_CELL_SIZE = 64, ATLAS_COLUMNS = 16, ATLAS_SIZE = 1024;
     private static int atlasTexture, nextSlot;
+    // GUI-to-framebuffer geometry changes only on resize / GUI-scale changes.
+    // Keep the divisions and ceil calculations out of the per-icon hot path.
+    private static int lastScreenWidth = -1, lastScreenHeight = -1;
+    private static int lastGuiWidth = -1, lastGuiHeight = -1;
+    private static double cachedScaleX = 1.0D, cachedScaleY = 1.0D;
+    private static int cachedIconWidth = ICON_SIZE, cachedIconHeight = ICON_SIZE;
     private static final ThreadLocal<Boolean> CAPTURING =
             new ThreadLocal<Boolean>() {
                 @Override protected Boolean initialValue() { return Boolean.FALSE; }
@@ -75,6 +81,7 @@ public final class GpuIconCache {
         ENTRIES.clear(); ELIGIBILITY.clear();
         if (atlasTexture != 0) GL11.glDeleteTextures(atlasTexture);
         atlasTexture = 0; nextSlot = 0; disabledAfterError = false;
+        lastScreenWidth = lastScreenHeight = lastGuiWidth = lastGuiHeight = -1;
     }
 
     private static boolean renderVanillaAndCapture(ItemRenderer renderer, ItemStack stack,
@@ -254,11 +261,9 @@ public final class GpuIconCache {
             GL11.glDisable(GL11.GL_LIGHTING); GL11.glDisable(GL11.GL_ALPHA_TEST); GL11.glEnable(GL11.GL_BLEND);
             GL14.glBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
             GL11.glColor4f(1,1,1,1); GL11.glBindTexture(GL11.GL_TEXTURE_2D, atlasTexture);
-            int ax=(e.slot%ATLAS_COLUMNS)*ATLAS_CELL_SIZE, ay=(e.slot/ATLAS_COLUMNS)*ATLAS_CELL_SIZE;
-            float u0=ax/(float)ATLAS_SIZE, v0=ay/(float)ATLAS_SIZE, u1=(ax+e.width)/(float)ATLAS_SIZE, v1=(ay+e.height)/(float)ATLAS_SIZE;
             GL11.glBegin(GL11.GL_QUADS);
-            GL11.glTexCoord2f(u0,v1); GL11.glVertex3f(x,y,0); GL11.glTexCoord2f(u1,v1); GL11.glVertex3f(x+ICON_SIZE,y,0);
-            GL11.glTexCoord2f(u1,v0); GL11.glVertex3f(x+ICON_SIZE,y+ICON_SIZE,0); GL11.glTexCoord2f(u0,v0); GL11.glVertex3f(x,y+ICON_SIZE,0);
+            GL11.glTexCoord2f(e.u0,e.v1); GL11.glVertex3f(x,y,0); GL11.glTexCoord2f(e.u1,e.v1); GL11.glVertex3f(x+ICON_SIZE,y,0);
+            GL11.glTexCoord2f(e.u1,e.v0); GL11.glVertex3f(x+ICON_SIZE,y+ICON_SIZE,0); GL11.glTexCoord2f(e.u0,e.v0); GL11.glVertex3f(x,y+ICON_SIZE,0);
             GL11.glEnd(); GL11.glPopAttrib(); pushed=false; return true;
         } catch (Throwable error) { if (pushed) safePopAttrib(); disableForSession(error); return false; }
     }
@@ -290,14 +295,9 @@ public final class GpuIconCache {
 
     private static Key createKey(ItemStack stack) {
         MainWindow window = Minecraft.getInstance().getWindow();
-        if (window.getScreenWidth() <= 0 || window.getScreenHeight() <= 0
-                || window.getGuiScaledWidth() <= 0 || window.getGuiScaledHeight() <= 0) {
-            return null;
-        }
-        int width = Math.max(1, MathHelper.ceil(ICON_SIZE
-                * window.getScreenWidth() / (double) window.getGuiScaledWidth()));
-        int height = Math.max(1, MathHelper.ceil(ICON_SIZE
-                * window.getScreenHeight() / (double) window.getGuiScaledHeight()));
+        if (!refreshGeometry(window)) return null;
+        int width = cachedIconWidth;
+        int height = cachedIconHeight;
         Key key = LOOKUP_KEY.get();
         key.set(stack.getItem(), stack.getDamageValue(), width, height);
         return key;
@@ -305,24 +305,44 @@ public final class GpuIconCache {
 
     private static PixelRect getPixelRect(int x, int y) {
         MainWindow window = Minecraft.getInstance().getWindow();
-        int framebufferWidth = window.getScreenWidth();
-        int framebufferHeight = window.getScreenHeight();
-        if (framebufferWidth <= 0 || framebufferHeight <= 0
-                || window.getGuiScaledWidth() <= 0 || window.getGuiScaledHeight() <= 0) {
-            return null;
-        }
-
-        double scaleX = framebufferWidth / (double) window.getGuiScaledWidth();
-        double scaleY = framebufferHeight / (double) window.getGuiScaledHeight();
-        int pixelX = MathHelper.floor(x * scaleX);
-        int pixelY = framebufferHeight - MathHelper.ceil((y + ICON_SIZE) * scaleY);
-        int pixelWidth = Math.max(1, MathHelper.ceil(ICON_SIZE * scaleX));
-        int pixelHeight = Math.max(1, MathHelper.ceil(ICON_SIZE * scaleY));
+        if (!refreshGeometry(window)) return null;
+        int framebufferWidth = lastScreenWidth;
+        int framebufferHeight = lastScreenHeight;
+        int pixelX = MathHelper.floor(x * cachedScaleX);
+        int pixelY = framebufferHeight - MathHelper.ceil((y + ICON_SIZE) * cachedScaleY);
+        int pixelWidth = cachedIconWidth;
+        int pixelHeight = cachedIconHeight;
         if (pixelX < 0 || pixelY < 0 || pixelX + pixelWidth > framebufferWidth
                 || pixelY + pixelHeight > framebufferHeight) {
             return null;
         }
         return new PixelRect(pixelX, pixelY, pixelWidth, pixelHeight);
+    }
+
+    /**
+     * Refreshes framebuffer scaling only when the window or GUI dimensions change.
+     * This keeps floating-point division and icon-size rounding out of every icon draw.
+     */
+    private static boolean refreshGeometry(MainWindow window) {
+        int screenWidth = window.getScreenWidth();
+        int screenHeight = window.getScreenHeight();
+        int guiWidth = window.getGuiScaledWidth();
+        int guiHeight = window.getGuiScaledHeight();
+        if (screenWidth <= 0 || screenHeight <= 0 || guiWidth <= 0 || guiHeight <= 0) {
+            return false;
+        }
+        if (screenWidth != lastScreenWidth || screenHeight != lastScreenHeight
+                || guiWidth != lastGuiWidth || guiHeight != lastGuiHeight) {
+            lastScreenWidth = screenWidth;
+            lastScreenHeight = screenHeight;
+            lastGuiWidth = guiWidth;
+            lastGuiHeight = guiHeight;
+            cachedScaleX = screenWidth / (double) guiWidth;
+            cachedScaleY = screenHeight / (double) guiHeight;
+            cachedIconWidth = Math.max(1, MathHelper.ceil(ICON_SIZE * cachedScaleX));
+            cachedIconHeight = Math.max(1, MathHelper.ceil(ICON_SIZE * cachedScaleY));
+        }
+        return true;
     }
 
     private static void safePopAttrib() {
@@ -380,7 +400,16 @@ public final class GpuIconCache {
     }
 
     private static final class Entry {
-        private final int slot, width, height;
-        private Entry(int slot, int width, int height) { this.slot=slot; this.width=width; this.height=height; }
+        private final int slot;
+        private final float u0, v0, u1, v1;
+        private Entry(int slot, int width, int height) {
+            this.slot = slot;
+            int atlasX = (slot % ATLAS_COLUMNS) * ATLAS_CELL_SIZE;
+            int atlasY = (slot / ATLAS_COLUMNS) * ATLAS_CELL_SIZE;
+            this.u0 = atlasX / (float) ATLAS_SIZE;
+            this.v0 = atlasY / (float) ATLAS_SIZE;
+            this.u1 = (atlasX + width) / (float) ATLAS_SIZE;
+            this.v1 = (atlasY + height) / (float) ATLAS_SIZE;
+        }
     }
 }
