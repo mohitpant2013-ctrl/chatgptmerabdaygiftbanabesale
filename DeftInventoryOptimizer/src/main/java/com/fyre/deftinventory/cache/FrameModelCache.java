@@ -35,18 +35,21 @@ public final class FrameModelCache {
     private static int liveEntries;
     private static int evictionCursor;
     private static int storesThisFrame;
+    // Forge config values are sampled once per render frame, not for every item lookup.
+    private static boolean cacheEnabledThisFrame;
 
     private FrameModelCache() { }
 
     public static IBakedModel find(ItemStack stack, World world, LivingEntity entity) {
-        if (!DeftInventoryConfig.ENABLE_FRAME_MODEL_CACHE.get()
-                || stack == null || stack.isEmpty() || stack.hasTag()) {
+        if (!cacheEnabledThisFrame || stack == null || stack.isEmpty() || stack.hasTag()) {
             skipped++;
             return null;
         }
 
         Entry entry = ENTRIES.get(stack);
-        if (entry != null && entry.matches(stack) && !entry.model.isCustomRenderer()) {
+        // Entries are inserted only for non-custom, override-free models and
+        // cleared on model reload; rechecking isCustomRenderer on every hit is redundant.
+        if (entry != null && entry.matches(stack)) {
             hits++;
             return entry.model;
         }
@@ -56,8 +59,7 @@ public final class FrameModelCache {
     }
 
     public static void store(ItemStack stack, World world, LivingEntity entity, IBakedModel model) {
-        if (!DeftInventoryConfig.ENABLE_FRAME_MODEL_CACHE.get()
-                || stack == null || stack.isEmpty() || stack.hasTag()
+        if (!cacheEnabledThisFrame || stack == null || stack.isEmpty() || stack.hasTag()
                 || model == null || model.isCustomRenderer()
                 || model.getOverrides() == null || !model.getOverrides().getOverrides().isEmpty()) {
             return;
@@ -87,6 +89,7 @@ public final class FrameModelCache {
     }
 
     public static void beginFrame() {
+        cacheEnabledThisFrame = DeftInventoryConfig.ENABLE_FRAME_MODEL_CACHE.get();
         maybeLogStats();
         frameId++;
         storesThisFrame = 0;
@@ -99,6 +102,7 @@ public final class FrameModelCache {
         liveEntries = 0;
         evictionCursor = 0;
         frameId++;
+        cacheEnabledThisFrame = false;
     }
 
     private static int findEmptySlot() {
@@ -144,7 +148,6 @@ public final class FrameModelCache {
     private static final class Entry {
         private Object item;
         private int damage;
-        private int count;
         private IBakedModel model;
 
         private Entry(ItemStack stack, IBakedModel model) {
@@ -154,14 +157,12 @@ public final class FrameModelCache {
         private void update(ItemStack stack, IBakedModel model) {
             this.item = stack.getItem();
             this.damage = stack.getDamageValue();
-            this.count = stack.getCount();
             this.model = model;
         }
 
         private boolean matches(ItemStack stack) {
             return item == stack.getItem()
-                    && damage == stack.getDamageValue()
-                    && count == stack.getCount();
+                    && damage == stack.getDamageValue();
         }
     }
 }
