@@ -65,12 +65,21 @@ public final class GpuIconCache {
         }
 
         Key key = createKey(stack);
-        if (key == null || !isEligible(stack, key)) {
+        if (key == null) {
             return false;
         }
 
+        // A cached entry was already checked for eligibility when it was
+        // first captured. Skip the separate eligibility-map lookup on hits.
         Entry cached = ENTRIES.get(key);
-        if (cached != null) return drawAtlasIcon(cached, x, y);
+        if (cached != null) {
+            return drawAtlasIcon(cached, x, y);
+        }
+
+        // Resolve model eligibility only on cache misses.
+        if (!isEligible(stack, key)) {
+            return false;
+        }
 
         // The thread-local probe must never be retained by a map.
         return renderVanillaAndCapture(renderer, stack, x, y, key.copy());
