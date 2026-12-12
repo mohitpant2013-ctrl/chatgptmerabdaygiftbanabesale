@@ -1,32 +1,54 @@
-# DeftInventory Optimizer 1.2.0
+# DeftInventory Optimizer 1.3.0
 
-Target: Minecraft 1.16.5 / Forge 36.2.42 / Java 8. OpenGL 2.1 compatibility path. OptiFine HD U G8 is a compatibility target, **not runtime-verified**.
+Client-side hotbar and inventory rendering optimizations for **Minecraft 1.16.5**, **Forge 36.2.42**, and **Java 8**.
 
-## Implemented in source
+## Included optimizations
 
-- Bounded cross-frame baked-model lookup cache for models with no override predicates.
-- GPU-resident GUI icon cache for eligible static items, shared by hotbar and inventory because both route through ItemRenderer.renderGuiItem.
-- First occurrence temporarily saves the slot pixels, clears only the icon rectangle to transparent, runs the vanilla GUI item renderer once, copies the transparent icon into an OpenGL texture with glCopyTexImage2D, then restores the exact slot pixels. Later occurrences draw the cached textured quad using the OpenGL 2.1 compatibility API.
-- Cache keys include item identity, damage value, and physical icon dimensions. Count and durability overlays remain vanilla-rendered separately.
-- NBT-bearing stacks, enchanted items, override models, and custom-renderer models always use vanilla item rendering.
-- GPU textures are bounded (default 96, hard maximum 256), deleted on eviction, and cleared when item resources reload.
-- GPU cache can be disabled with rendering.enableGpuIconCache if a resource pack animates item icons or a graphics mod conflicts with the capture path.
+- Bounded cross-frame baked-model lookup cache for static models with no override predicates.
+- Item identity and damage checks prevent reuse after an item/durability change.
+- Config values that affect hot-path lookups are sampled once per render frame rather than fetched for every item.
+- Cache size is bounded and model references are cleared when Minecraft reloads item resources.
+- Vanilla item rendering remains responsible for drawing icons, count text, durability bars, glint, tooltips, and overlays unless the optional experimental GPU cache is explicitly enabled.
 
-## Important limitations
+## Experimental GPU icon cache
 
-This is a conservative GUI-only texture cache, not a general-purpose GPU renderer or a draw-call batching system. It copies pixels from the active framebuffer after vanilla renders an icon; the first draw of each eligible item is therefore not accelerated. Animated resource-pack item textures may be frozen after the first capture. Items using partial-alpha textures can also differ slightly on some drivers because the icon is cached as a composited GUI image. Enchanted, NBT-dependent, override-driven, and custom-renderer items are intentionally excluded. The cache may not help if the bottleneck is GPU fill-rate or the driver itself.
+The OpenGL 2.1 GUI icon cache is **disabled by default** in this first release. It uses framebuffer pixel copies and custom textured quads; its OptiFine G8, resource-pack animation, custom-HUD, and Intel driver compatibility have not been verified in-game. Enable `rendering.enableGpuIconCache` in the client config only for testing, and turn it off if icons, transparency, layering, or HUD elements look wrong.
 
-The OpenGL cache uses compatibility-profile calls available in OpenGL 2.1; it does not require OpenGL 3.x, shaders, VAOs, or modern buffer APIs. OptiFine/Intel driver compatibility still needs an in-game test. If the cache path encounters a GL error, it disables itself for that session and vanilla rendering continues.
+This cache is not a draw-call batching system. It can cost extra work on first capture and may not help if the game is GPU- or driver-bound. The conservative default release path uses the static baked-model lookup cache.
 
-## Build
+## Compatibility status
 
-Use JDK 8 and Gradle 6.9.4:
-```
+- Minecraft 1.16.5 / Forge 36.2.42: build target.
+- Java 8: source and CI toolchain target.
+- OpenGL 2.1: optional cache uses compatibility-profile APIs.
+- OptiFine HD U G8 and third-party HUD mods: intended compatibility targets, **not runtime verified**.
+
+## Install
+
+1. Install Minecraft 1.16.5 with Forge 36.2.42.
+2. Use Java 8.
+3. Put `DeftInventory-Optimizer-1.3.0.jar` in the instance's `mods` folder.
+4. Launch the game and check the log for `deftinventory`.
+
+Client-side mod; do not install on a dedicated server.
+
+## Build from source
+
+Use JDK 8 and Gradle 7.3.3:
+
+```sh
 gradle --no-daemon clean build
 ```
 
-A successful CI build does not establish runtime compatibility or prove an FPS gain.
+The CI workflow compiles and packages the mod. A successful build does not establish in-game compatibility or prove an FPS gain.
 
-## Verification protocol
+## Benchmark status
 
-Compare Forge-only, Forge+OptiFine G8, and Forge+OptiFine+mod with the same world, GUI scale, resource packs, render settings, and frame cap. Test empty vs filled hotbar, inventory open/closed, 10/30/50/100 distinct items, damaged items, enchanted items, NBT-heavy stacks, animated resource packs, and repeated resource reloads. Record median frame time and 1% low frame time. Verify icon orientation, transparency, glint, count text, durability bars, tooltips, and GUI layering. This branch is source-authored; it must pass CI and in-game checks before being treated as a release.
+No FPS, frame-time, CPU-time, or GC improvement is claimed yet. Run the test protocol in [BENCHMARK_REPORT.md](BENCHMARK_REPORT.md) on the target machine before treating performance as measured.
+
+## Reports
+
+- [Compatibility report](COMPATIBILITY_REPORT.md)
+- [Benchmark protocol and status](BENCHMARK_REPORT.md)
+- [Changelog](CHANGELOG.md)
+- [MIT License](LICENSE)
