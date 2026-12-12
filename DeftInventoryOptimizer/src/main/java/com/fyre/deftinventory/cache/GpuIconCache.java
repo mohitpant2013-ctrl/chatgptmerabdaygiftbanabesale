@@ -53,6 +53,16 @@ public final class GpuIconCache {
 
     private GpuIconCache() { }
 
+    /** Refresh window geometry once per rendered frame, not once per icon. */
+    public static void beginFrame() {
+        if (disabledAfterError) return;
+        try {
+            refreshGeometry(Minecraft.getInstance().getWindow());
+        } catch (Throwable ignored) {
+            // Keep the vanilla fallback available during early window startup.
+        }
+    }
+
     /**
      * Returns true when this method drew a cached icon or performed the first
      * vanilla draw and captured it. False leaves rendering entirely to vanilla.
@@ -361,8 +371,11 @@ public final class GpuIconCache {
     }
 
     private static Key createKey(ItemStack stack) {
-        MainWindow window = Minecraft.getInstance().getWindow();
-        if (!refreshGeometry(window)) return null;
+        // Geometry is refreshed at RenderTick START; fall back during early startup.
+        if (lastScreenWidth <= 0 || lastScreenHeight <= 0
+                || lastGuiWidth <= 0 || lastGuiHeight <= 0) {
+            if (!refreshGeometry(Minecraft.getInstance().getWindow())) return null;
+        }
         int width = cachedIconWidth;
         int height = cachedIconHeight;
         Key key = LOOKUP_KEY.get();
@@ -371,8 +384,10 @@ public final class GpuIconCache {
     }
 
     private static PixelRect getPixelRect(int x, int y) {
-        MainWindow window = Minecraft.getInstance().getWindow();
-        if (!refreshGeometry(window)) return null;
+        if (lastScreenWidth <= 0 || lastScreenHeight <= 0
+                || lastGuiWidth <= 0 || lastGuiHeight <= 0) {
+            if (!refreshGeometry(Minecraft.getInstance().getWindow())) return null;
+        }
         int framebufferWidth = lastScreenWidth;
         int framebufferHeight = lastScreenHeight;
         int pixelX = MathHelper.floor(x * cachedScaleX);
