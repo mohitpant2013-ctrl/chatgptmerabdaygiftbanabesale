@@ -50,12 +50,17 @@ public final class GpuIconCache {
     private static final Map<Key, Boolean> ELIGIBILITY =
             new LinkedHashMap<Key, Boolean>(128, 0.75F, true);
     private static boolean disabledAfterError;
+    // Config is sampled once at the render-tick boundary, never per icon.
+    private static boolean enabledThisFrame;
+    private static int maxEntriesThisFrame = 96;
 
     private GpuIconCache() { }
 
     /** Refresh window geometry once per rendered frame, not once per icon. */
     public static void beginFrame() {
-        if (disabledAfterError) return;
+        enabledThisFrame = !disabledAfterError && DeftInventoryConfig.ENABLE_GPU_ICON_CACHE.get();
+        maxEntriesThisFrame = DeftInventoryConfig.MAX_GPU_ICON_CACHE_ENTRIES.get();
+        if (!enabledThisFrame) return;
         try {
             refreshGeometry(Minecraft.getInstance().getWindow());
         } catch (Throwable ignored) {
@@ -70,7 +75,7 @@ public final class GpuIconCache {
     public static boolean renderOrCapture(ItemRenderer renderer, ItemStack stack, int x, int y) {
         if (CAPTURING.get() || stack == null || stack.isEmpty()
                 || stack.hasTag() || stack.isEnchanted()
-                || disabledAfterError || !DeftInventoryConfig.ENABLE_GPU_ICON_CACHE.get()) {
+                || disabledAfterError || !enabledThisFrame) {
             return false;
         }
 
@@ -100,7 +105,7 @@ public final class GpuIconCache {
         for (Entry entry : ENTRIES.values()) deleteDisplayList(entry.displayList);
         ENTRIES.clear(); ELIGIBILITY.clear();
         if (atlasTexture != 0) GL11.glDeleteTextures(atlasTexture);
-        atlasTexture = 0; nextSlot = 0; disabledAfterError = false;
+        atlasTexture = 0; nextSlot = 0; disabledAfterError = false; enabledThisFrame = false;
         lastScreenWidth = lastScreenHeight = lastGuiWidth = lastGuiHeight = -1;
     }
 
@@ -262,7 +267,7 @@ public final class GpuIconCache {
         return true;
     }
     private static int allocateAtlasSlot() {
-        int limit = Math.max(1, Math.min(HARD_LIMIT, DeftInventoryConfig.MAX_GPU_ICON_CACHE_ENTRIES.get()));
+        int limit = Math.max(1, Math.min(HARD_LIMIT, maxEntriesThisFrame));
         int reusable = -1;
         while (ENTRIES.size() >= limit) {
             Iterator<Map.Entry<Key, Entry>> it = ENTRIES.entrySet().iterator(); if (!it.hasNext()) break;
