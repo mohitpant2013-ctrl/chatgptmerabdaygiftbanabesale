@@ -8,13 +8,13 @@ Client-side hotbar and inventory rendering optimizations for **Minecraft 1.16.5*
 - Item identity and damage checks prevent reuse after an item/durability change.
 - Config values that affect hot-path lookups are sampled once per render frame rather than fetched for every item.
 - Cache size is bounded and model references are cleared when Minecraft reloads item resources.
-- Vanilla item rendering remains responsible for drawing icons, count text, durability bars, glint, tooltips, and overlays unless the optional experimental GPU cache is explicitly enabled.
+- Vanilla item rendering remains responsible for drawing icons, count text, durability bars, glint, tooltips, and overlays with the GPU icon cache enabled by default.
 
 ## GPU icon cache
 
 The OpenGL 2.1 GUI icon cache is **enabled by default** in this release, as requested. It uses framebuffer pixel copies and custom textured quads. OptiFine G8, animated resource packs, custom HUDs, and Intel driver compatibility have not yet been verified in-game. If icons, transparency, layering, or HUD elements look wrong, set `rendering.enableGpuIconCache=false` in the client config and restart Minecraft.
 
-This cache is not a draw-call batching system. It can cost extra work on first capture and may not help if the game is GPU- or driver-bound. The conservative default release path uses the static baked-model lookup cache.
+This cache is not a draw-call batching system. It can cost extra work on first capture and may not help if the game is GPU- or driver-bound. The static baked-model lookup cache remains active alongside the GPU icon cache.
 
 ## Compatibility status
 
