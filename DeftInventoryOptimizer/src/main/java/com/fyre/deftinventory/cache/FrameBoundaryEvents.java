@@ -13,6 +13,7 @@ public final class FrameBoundaryEvents {
     public static void onRenderTick(RenderTickEvent event) {
         if (event.phase == RenderTickEvent.Phase.START) {
             FrameModelCache.beginFrame();
+            GpuIconCache.beginFrame();
         }
     }
 }
