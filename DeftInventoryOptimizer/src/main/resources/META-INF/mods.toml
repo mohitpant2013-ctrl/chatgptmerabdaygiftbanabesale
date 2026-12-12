@@ -8,7 +8,7 @@ version="1.3.0"
 displayName="DeftInventory Optimizer"
 authors="FyreDeft"
 description='''Client-side hotbar and inventory rendering optimizations for Minecraft 1.16.5 Forge.
-Static baked-model lookup reuse is enabled by default. Experimental GPU icon caching is enabled by default; can be disabled in the client config.''
+Static baked-model lookup reuse is enabled by default. Experimental GPU icon caching is enabled by default; can be disabled in the client config.'''
 [[dependencies.deftinventory]]
 modId="forge"
 mandatory=true
