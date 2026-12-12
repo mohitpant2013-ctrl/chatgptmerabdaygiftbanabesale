@@ -1,32 +1,54 @@
-# DeftInventory Optimizer 1.0.0
+# DeftInventory Optimizer 1.3.0
 
-Target: Minecraft 1.16.5 / Forge 36.2.42 / Java 8. OptiFine HD U G8 is a compatibility target, **not yet runtime-verified**.
+Client-side hotbar and inventory rendering optimizations for **Minecraft 1.16.5**, **Forge 36.2.42**, and **Java 8**.
 
-## Implemented
-- Bounded, render-frame-scoped identity cache around ItemRenderer.getModel.
-- Exact ItemStack identity, world/entity identity, and item/damage/count validation.
-- NBT-bearing stacks and custom-renderer baked models always use vanilla resolution.
-- Entries are frame-stamped and reused; retained identities are bounded (default 256, hard maximum 1024).
-- ModelBakeEvent invalidates cached baked-model references after model rebuilds.
-- Optional aggregate hit/miss/skipped counters.
-- Forge client configuration.
+## Included optimizations
 
-This cache only helps when the exact same ItemStack object is resolved more than once in one frame. Normal inventory slots often render once per frame, so a large FPS uplift is not expected from this optimization alone.
+- Bounded cross-frame baked-model lookup cache for static models with no override predicates.
+- Item identity and damage checks prevent reuse after an item/durability change.
+- Config values that affect hot-path lookups are sampled once per render frame rather than fetched for every item.
+- Cache size is bounded and model references are cleared when Minecraft reloads item resources.
+- Vanilla item rendering remains responsible for drawing icons, count text, durability bars, glint, tooltips, and overlays with the GPU icon cache enabled by default.
 
-## Deliberately not implemented
-GPU icon atlas replacement, draw-call batching, glint replacement, tooltip caching, and vanilla overlay replacement are not enabled. These can break NBT-dependent, animated, resource-pack, modded, custom-renderer, or OptiFine behavior. Vanilla remains responsible for drawing every item.
+## GPU icon cache
 
-## Build
-Use JDK 8 and Gradle 6.9.4:
-```
+The OpenGL 2.1 GUI icon cache is **enabled by default** in this release, as requested. It uses framebuffer pixel copies and custom textured quads. OptiFine G8, animated resource packs, custom HUDs, and Intel driver compatibility have not yet been verified in-game. If icons, transparency, layering, or HUD elements look wrong, set `rendering.enableGpuIconCache=false` in the client config and restart Minecraft.
+
+This cache is not a draw-call batching system. It can cost extra work on first capture and may not help if the game is GPU- or driver-bound. The static baked-model lookup cache remains active alongside the GPU icon cache.
+
+## Compatibility status
+
+- Minecraft 1.16.5 / Forge 36.2.42: build target.
+- Java 8: source and CI toolchain target.
+- OpenGL 2.1: optional cache uses compatibility-profile APIs.
+- OptiFine HD U G8 and third-party HUD mods: intended compatibility targets, **not runtime verified**.
+
+## Install
+
+1. Install Minecraft 1.16.5 with Forge 36.2.42.
+2. Use Java 8.
+3. Put `DeftInventory-Optimizer-1.3.0.jar` in the instance's `mods` folder.
+4. Launch the game and check the log for `deftinventory`.
+
+Client-side mod; do not install on a dedicated server.
+
+## Build from source
+
+Use JDK 8 and Gradle 7.3.3:
+
+```sh
 gradle --no-daemon clean build
 ```
-Expected JAR: build/libs/DeftInventory-Optimizer-1.0.0.jar.
 
-A GitHub Actions workflow builds this project with Temurin Java 8. A CI build does not establish OptiFine runtime compatibility.
+The CI workflow compiles and packages the mod. A successful build does not establish in-game compatibility or prove an FPS gain.
 
-## Verification status
-No local compilation, runtime test, OptiFine test, pixel-parity test, or FPS benchmark has been performed in the authoring environment. Do not treat this source archive as a compiled release.
+## Benchmark status
 
-## Test protocol
-Compare Forge-only, Forge+OptiFine G8, and Forge+OptiFine+mod using the same world, inventory, resolution, render settings, resource packs, and frame cap. Test 10/30/50/100 distinct items, enchanted, NBT-heavy, animated, and modded stacks. Record median frame time, 1% low frame time, render-thread CPU time, GC activity, cache hits/misses, and retained entries over repeated open/close cycles.
+No FPS, frame-time, CPU-time, or GC improvement is claimed yet. Run the test protocol in [BENCHMARK_REPORT.md](BENCHMARK_REPORT.md) on the target machine before treating performance as measured.
+
+## Reports
+
+- [Compatibility report](COMPATIBILITY_REPORT.md)
+- [Benchmark protocol and status](BENCHMARK_REPORT.md)
+- [Changelog](CHANGELOG.md)
+- [MIT License](LICENSE)

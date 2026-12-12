@@ -1,14 +1,13 @@
-# Shield Status — Minecraft 1.16.5 Forge port
+# Repository
 
-Ported from the supplied ShieldStatus 1.19.2 Fabric JAR.
+This repository contains separate Minecraft mod projects.
 
-- Minecraft 1.16.5
-- Forge 36.2.39
-- Java 8 target
-- Client-side
-- G toggles the indicator
-- Green = shield active; red = shield temporarily disabled
-- Optional interpolation in the Forge config
-- Indicator is intentionally small and only rendered for the local player
+## DeftInventory Optimizer
 
-Build with the ForgeGradle project using Java 8 and `gradlew build` (wrapper not included in this environment).
+The DeftInventory Optimizer project is in [DeftInventoryOptimizer/](DeftInventoryOptimizer/). It targets Minecraft 1.16.5, Forge 36.2.42, and Java 8.
+
+See its [README](DeftInventoryOptimizer/README.md) for installation, build instructions, compatibility limitations, and benchmark status.
+
+## Shield Status
+
+The original Shield Status project remains in the repository root. It is separate from DeftInventory Optimizer and is not included in the DeftInventory release artifact.

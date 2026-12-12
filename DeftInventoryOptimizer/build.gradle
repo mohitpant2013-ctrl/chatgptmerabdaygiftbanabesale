@@ -5,7 +5,7 @@ buildscript {
         mavenCentral()
     }
     dependencies {
-        classpath 'net.minecraftforge.gradle:ForgeGradle:4.1.+'
+        classpath('net.minecraftforge.gradle:ForgeGradle:5.1.+') { changing = true }
         classpath 'org.spongepowered:mixingradle:0.7-SNAPSHOT'
     }
 }
@@ -13,12 +13,13 @@ apply plugin: 'net.minecraftforge.gradle'
 apply plugin: 'org.spongepowered.mixin'
 apply plugin: 'eclipse'
 apply plugin: 'maven-publish'
-version = '1.0.0'
+version = '1.3.0'
 group = 'com.fyre.deftinventory'
 archivesBaseName = 'DeftInventory-Optimizer'
 sourceCompatibility = targetCompatibility = '1.8'
 minecraft {
-    mappings channel: 'snapshot', version: '20210309-1.16.5'
+    // Source uses Mojang's official 1.16.5 names; keep compile and Mixin AP mappings aligned.
+    mappings channel: 'official', version: '1.16.5'
     runs {
         client {
             workingDirectory project.file('run')
@@ -34,6 +35,7 @@ minecraft {
     }
 }
 repositories {
+    maven { url = 'https://maven.minecraftforge.net' }
     maven { url = 'https://repo.spongepowered.org/maven' }
     mavenCentral()
 }

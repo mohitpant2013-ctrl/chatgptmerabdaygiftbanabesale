@@ -25,12 +25,16 @@ jobs:
           java-version: '8'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '6.9.4'
+          gradle-version: '7.3.3'
+      - name: Clear stale ForgeGradle generated mappings
+        run: |
+          rm -rf ~/.gradle/caches/forge_gradle
+          mkdir -p ~/.gradle/caches/forge_gradle/minecraft_user_repo/de/oceanlabs/mcp/mcp_config/1.16.5-20210115.111550
       - name: Build Forge mod
-        run: gradle --no-daemon clean build
+        run: gradle --no-daemon --refresh-dependencies --stacktrace clean build
       - name: Upload JAR
         uses: actions/upload-artifact@v4
         with:
-          name: DeftInventory-Optimizer-1.0.0
-          path: DeftInventoryOptimizer/build/libs/DeftInventory-Optimizer-1.0.0.jar
+          name: DeftInventory-Optimizer-1.3.0
+          path: DeftInventoryOptimizer/build/libs/DeftInventory-Optimizer-1.3.0.jar
           if-no-files-found: error

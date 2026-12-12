@@ -14,6 +14,6 @@ public final class DeftInventoryOptimizer {
 
     public DeftInventoryOptimizer() {
         ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, DeftInventoryConfig.SPEC);
-        LOGGER.info("DeftInventory Optimizer 1.0.0 initialized. Frame-scoped model reuse is enabled by default.");
+        LOGGER.info("DeftInventory Optimizer 1.3.0 initialized. Static model cache is enabled; experimental GPU GUI-icon cache is opt-in.");
     }
 }
