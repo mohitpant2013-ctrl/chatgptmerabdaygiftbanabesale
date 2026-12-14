@@ -1,4 +1,4 @@
-name: DeftInventory Forge 1.16.5 CI
+name: DeftInventory Forge 1.16.5 CI - rebuild
 
 on:
   push:
