@@ -1,20 +1,23 @@
 modLoader="javafml"
 loaderVersion="[36,)"
 license="MIT"
+displayURL="https://github.com/mohitpant2013-ctrl/chatgptmerabdaygiftbanabesale/tree/release/deftinventory-2.0.0"
 issueTrackerURL="https://github.com/mohitpant2013-ctrl/chatgptmerabdaygiftbanabesale/issues"
+
 [[mods]]
 modId="deftinventory"
-version="1.0.0"
-displayName="DeftInventory Optimizer"
+version="2.0.0"
+displayName="DeftInventory"
 authors="FyreDeft"
-description='''Conservative, frame-scoped item model result reuse for Minecraft 1.16.5 Forge.
-Preserves vanilla item rendering and falls back to vanilla for tagged and custom-renderer models.'''
+description='''Client-side inventory utilities: a bounded frame-scoped item-model cache and configurable Totem highlighting restricted to the player's own inventory screen.'''
+
 [[dependencies.deftinventory]]
 modId="forge"
 mandatory=true
 versionRange="[36.2.42,36.3)"
 ordering="NONE"
 side="CLIENT"
+
 [[dependencies.deftinventory]]
 modId="minecraft"
 mandatory=true
