@@ -39,7 +39,7 @@ public final class FrameModelCache {
         }
         Entry entry = ENTRIES.get(stack);
         if (entry != null && entry.frameId == frameId && entry.matches(stack, world, entity)
-                && !entry.model.isCustomRenderer()) {
+               ) {
             hits++;
             return entry.model;
         }
@@ -49,7 +49,7 @@ public final class FrameModelCache {
 
     public static void store(ItemStack stack, World world, LivingEntity entity, IBakedModel model) {
         if (!DeftInventoryConfig.ENABLE_FRAME_MODEL_CACHE.get() || stack == null || stack.isEmpty()
-                || stack.hasTag() || model == null || model.isCustomRenderer()) {
+                || stack.hasTag() || model == null) {
             return;
         }
         int limit = DeftInventoryConfig.MAX_RETAINED_ENTRIES.get();
@@ -135,7 +135,7 @@ public final class FrameModelCache {
 
         private void update(ItemStack stack, World world, LivingEntity entity, IBakedModel model, long frameId) {
             this.item = stack.getItem();
-            this.damage = stack.getDamageValue();
+            this.damage = stack.getDamage();
             this.count = stack.getCount();
             this.world = world;
             this.entity = entity;
