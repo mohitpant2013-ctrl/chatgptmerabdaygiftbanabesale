@@ -145,7 +145,7 @@ public final class FrameModelCache {
 
         private boolean matches(ItemStack stack, World world, LivingEntity entity) {
             return item == stack.getItem()
-                    && damage == stack.getDamageValue()
+                    && damage == stack.getDamage()
                     && count == stack.getCount()
                     && this.world == world
                     && this.entity == entity;
