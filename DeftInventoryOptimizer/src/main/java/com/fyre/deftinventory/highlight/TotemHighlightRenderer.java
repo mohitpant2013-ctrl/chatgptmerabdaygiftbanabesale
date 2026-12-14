@@ -48,7 +48,7 @@ public final class TotemHighlightRenderer {
         int left = screen.getGuiLeft();
         int top = screen.getGuiTop();
 
-        for (Slot slot : player.inventoryMenu.inventorySlots) {
+        for (Slot slot : player.inventoryContainer.inventorySlots) {
             if (slot == null
                     || slot.inventory != player.inventory
                     || !slot.getHasStack()
