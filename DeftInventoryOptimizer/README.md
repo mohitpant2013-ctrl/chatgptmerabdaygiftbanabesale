@@ -1,32 +1,53 @@
-# DeftInventory Optimizer 1.0.0
+# DeftInventory 2.0.0 — Forge 1.16.5
 
-Target: Minecraft 1.16.5 / Forge 36.2.42 / Java 8. OptiFine HD U G8 is a compatibility target, **not yet runtime-verified**.
+One client-side Forge mod, one mod ID, one JAR. Combines a conservative item-model lookup cache with fully configurable Totem of Undying highlighting.
 
-## Implemented
-- Bounded, render-frame-scoped identity cache around ItemRenderer.getModel.
-- Exact ItemStack identity, world/entity identity, and item/damage/count validation.
-- NBT-bearing stacks and custom-renderer baked models always use vanilla resolution.
-- Entries are frame-stamped and reused; retained identities are bounded (default 256, hard maximum 1024).
-- ModelBakeEvent invalidates cached baked-model references after model rebuilds.
-- Optional aggregate hit/miss/skipped counters.
-- Forge client configuration.
+**Target:** Minecraft 1.16.5 · Forge 36.2.42 · Java 8.
 
-This cache only helps when the exact same ItemStack object is resolved more than once in one frame. Normal inventory slots often render once per frame, so a large FPS uplift is not expected from this optimization alone.
+## Totem highlighting
 
-## Deliberately not implemented
-GPU icon atlas replacement, draw-call batching, glint replacement, tooltip caching, and vanilla overlay replacement are not enabled. These can break NBT-dependent, animated, resource-pack, modded, custom-renderer, or OptiFine behavior. Vanilla remains responsible for drawing every item.
+Settings are generated in config/deftinventory-client.toml after first launch. Close Minecraft before editing, then relaunch.
+
+| Option | Values | Default |
+|---|---|---|
+| enabled | true / false | true |
+| red, green, blue | 0–255 each | 255, 228, 92 |
+| alpha | 0–255 | 160 |
+| style | FILL / OUTLINE / BOTH | BOTH |
+| outlineThickness | 1–4 pixels | 2 |
+| highlightHotbar | true / false | true |
+| highlightMainInventory | true / false | true |
+| highlightArmor | true / false | true |
+| highlightOffhand | true / false | true |
+
+The renderer checks that the active screen is the player's own InventoryScreen and each highlighted slot is backed by the local player's inventory. Chests, shulkers, barrels, furnaces, crafting tables and all other container screens are excluded. Region toggles cannot enable highlighting in another screen.
+
+## Item-model cache
+
+- Reuses a model lookup only for the same ItemStack object and matching item, damage, count, world and entity in the same render frame.
+- NBT-bearing stacks and custom-renderer models bypass the cache.
+- Retained identities are bounded (default 256; maximum 1024).
+- Model bake/reload invalidates retained baked-model references.
+- Vanilla remains responsible for drawing item icons; no GPU atlas replacement or draw-call batching is introduced.
+- Optional aggregate counters can be enabled with logCacheStats.
+
+This is a narrow optimization, not a universal FPS booster. Normal inventory stacks may only resolve once per frame, so gains can be zero. A cache hit count is not an FPS improvement; benchmark frame-time with the cache on and off.
 
 ## Build
-Use JDK 8 and Gradle 6.9.4:
-```
-gradle --no-daemon clean build
-```
-Expected JAR: build/libs/DeftInventory-Optimizer-1.0.0.jar.
 
-A GitHub Actions workflow builds this project with Temurin Java 8. A CI build does not establish OptiFine runtime compatibility.
+GitHub Actions builds with Temurin Java 8 and Gradle 6.9.4. Local build:
 
-## Verification status
-No local compilation, runtime test, OptiFine test, pixel-parity test, or FPS benchmark has been performed in the authoring environment. Do not treat this source archive as a compiled release.
+    gradle --no-daemon clean build
 
-## Test protocol
-Compare Forge-only, Forge+OptiFine G8, and Forge+OptiFine+mod using the same world, inventory, resolution, render settings, resource packs, and frame cap. Test 10/30/50/100 distinct items, enchanted, NBT-heavy, animated, and modded stacks. Record median frame time, 1% low frame time, render-thread CPU time, GC activity, cache hits/misses, and retained entries over repeated open/close cycles.
+Expected reobfuscated artifact: build/libs/DeftInventory-Forge-1.16.5-2.0.0.jar.
+
+## Installation and compatibility
+
+- Requires Minecraft 1.16.5, Forge 36.2.42 and Java 8.
+- Remove previous standalone DeftInventory and Totem Highlight JARs before installing this combined JAR.
+- OptiFine HD U G8 is a compatibility target, not certified until tested in the exact runtime/modpack.
+- Test on a copy of the instance first.
+
+A successful CI build proves compilation/reobfuscation only. It does not prove GUI rendering, Mixin compatibility with OptiFine, or FPS uplift. Those require runtime testing.
+
+MIT license; see LICENSE.
