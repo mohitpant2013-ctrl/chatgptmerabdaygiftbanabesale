@@ -12,17 +12,16 @@ buildscript {
 apply plugin: 'net.minecraftforge.gradle'
 apply plugin: 'org.spongepowered.mixin'
 apply plugin: 'eclipse'
-apply plugin: 'maven-publish'
-version = '1.0.0'
+version = '2.0.0'
 group = 'com.fyre.deftinventory'
-archivesBaseName = 'DeftInventory-Optimizer'
+archivesBaseName = 'DeftInventory-Forge-1.16.5'
 sourceCompatibility = targetCompatibility = '1.8'
+compileJava.options.encoding = 'UTF-8'
 minecraft {
     mappings channel: 'snapshot', version: '20210309-1.16.5'
     runs {
         client {
             workingDirectory project.file('run')
-            property 'forge.logging.markers', 'REGISTRIES'
             property 'forge.logging.console.level', 'debug'
             mods { deftinventory { source sourceSets.main } }
         }
@@ -49,9 +48,9 @@ mixin {
 jar {
     manifest {
         attributes([
-            'Specification-Title': 'DeftInventory Optimizer',
+            'Specification-Title': 'DeftInventory',
             'Specification-Vendor': 'FyreDeft',
-            'Specification-Version': '1',
+            'Specification-Version': '2',
             'Implementation-Title': project.name,
             'Implementation-Version': project.version,
             'Implementation-Vendor': 'FyreDeft',
